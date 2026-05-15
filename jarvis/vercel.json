@@ -2,5 +2,11 @@
   "buildCommand": "react-scripts build",
   "outputDirectory": "build",
   "installCommand": "npm install",
-  "framework": null
+  "framework": null,
+  "functions": {
+    "api/chat.js": {
+      "memory": 1024,
+      "maxDuration": 30
+    }
+  }
 }

@@ -32,22 +32,22 @@ const TEAM = [
   { id: "rex",    name: "REX",    role: "Risk & CEO Brief",  emoji: "⚖️", color: "#fbbf24" },
 ];
 
-// ── BULLETPROOF JSON PARSER ───────────────────────────────────────────────────
+// ── JSON PARSER ───────────────────────────────────────────────────────────────
 function safeJSON(text) {
   if (!text) return null;
-  // Strip markdown
   let t = text.replace(/```json/gi, "").replace(/```/g, "").trim();
-  // Direct parse
   try { return JSON.parse(t); } catch {}
-  // Bracket match - find outermost {}
   try {
     let d = 0, s = -1;
     for (let i = 0; i < t.length; i++) {
       if (t[i] === "{") { if (s < 0) s = i; d++; }
-      else if (t[i] === "}") { if (--d === 0 && s >= 0) { try { return JSON.parse(t.slice(s, i+1)); } catch { s = -1; } } }
+      else if (t[i] === "}") {
+        if (--d === 0 && s >= 0) {
+          try { return JSON.parse(t.slice(s, i + 1)); } catch { s = -1; }
+        }
+      }
     }
   } catch {}
-  // Regex fallback
   try { const m = t.match(/\{[\s\S]+\}/); if (m) return JSON.parse(m[0]); } catch {}
   return null;
 }
@@ -70,61 +70,84 @@ async function ask(system, user) {
   return (d.content || []).filter(b => b.type === "text").map(b => b.text).join("\n");
 }
 
-// ── COLOR HELPERS ─────────────────────────────────────────────────────────────
+// ── COLORS ────────────────────────────────────────────────────────────────────
 const sigCol = s => {
-  if (!s) return "#9ca3af";
+  if (!s) return "#94a3b8";
   const u = s.toUpperCase();
-  if (u.includes("STRONG BUY")) return "#10b981";
-  if (u.includes("BUY")) return "#34d399";
+  if (u.includes("STRONG BUY"))  return "#10b981";
+  if (u.includes("BUY"))         return "#34d399";
   if (u.includes("STRONG SELL")) return "#ef4444";
-  if (u.includes("SELL")) return "#f87171";
-  return "#9ca3af";
+  if (u.includes("SELL"))        return "#f87171";
+  return "#94a3b8";
 };
-const biasCol = b => { if (!b) return "#9ca3af"; const u = b.toUpperCase(); return u==="BULL"?"#10b981":u==="BEAR"?"#ef4444":"#9ca3af"; };
-const impCol  = i => { if (!i) return "#9ca3af"; const u = i.toUpperCase(); return u==="HIGH"?"#ef4444":u==="MEDIUM"?"#f59e0b":"#6b7280"; };
-const dirCol  = d => { if (!d) return "#9ca3af"; const u = d.toUpperCase(); return (u==="CALL"||u==="LONG")?"#10b981":(u==="PUT"||u==="SHORT")?"#ef4444":"#9ca3af"; };
+const biasCol = b => { if (!b) return "#94a3b8"; const u = b.toUpperCase(); return u === "BULL" ? "#10b981" : u === "BEAR" ? "#ef4444" : "#94a3b8"; };
+const impCol  = i => { if (!i) return "#94a3b8"; const u = i.toUpperCase(); return u === "HIGH" ? "#ef4444" : u === "MEDIUM" ? "#f59e0b" : "#94a3b8"; };
+const dirCol  = d => { if (!d) return "#94a3b8"; const u = d.toUpperCase(); return (u === "CALL" || u === "LONG") ? "#10b981" : (u === "PUT" || u === "SHORT") ? "#ef4444" : "#94a3b8"; };
 
-// ── BADGE ─────────────────────────────────────────────────────────────────────
+// ── COMPONENTS ────────────────────────────────────────────────────────────────
 function Bdg({ text, color }) {
   if (!text) return null;
-  return <span style={{ fontSize:10, padding:"2px 8px", borderRadius:4, background:color+"22", color, border:`1px solid ${color}44`, fontWeight:700, letterSpacing:0.5, display:"inline-block", marginRight:4, marginBottom:4 }}>{text}</span>;
+  return (
+    <span style={{
+      fontSize: 10, padding: "2px 8px", borderRadius: 4,
+      background: color + "25", color, border: `1px solid ${color}50`,
+      fontWeight: 700, letterSpacing: 0.5,
+      display: "inline-block", marginRight: 4, marginBottom: 4,
+    }}>{text}</span>
+  );
 }
 
-// ── EXPANDABLE CARD ───────────────────────────────────────────────────────────
-function Card({ children, borderColor="#2d3748", style={} }) {
-  return <div style={{ background:"#161b27", border:`1px solid ${borderColor}`, borderRadius:12, padding:16, marginBottom:10, ...style }}>{children}</div>;
+function Card({ children, borderColor = "#2d3748", style = {} }) {
+  return (
+    <div style={{
+      background: "#161b27", border: `1px solid ${borderColor}`,
+      borderRadius: 12, padding: 16, marginBottom: 10, ...style,
+    }}>{children}</div>
+  );
 }
 
-function Expand({ summary, children, borderColor }) {
+function Expand({ summary, children, borderColor = "#2d3748" }) {
   const [open, setOpen] = useState(false);
   return (
     <Card borderColor={borderColor}>
-      <div onClick={() => setOpen(o=>!o)} style={{ cursor:"pointer" }}>
+      <div onClick={() => setOpen(o => !o)} style={{ cursor: "pointer" }}>
         {summary}
-        <span style={{ float:"right", color:"#4b5563", fontSize:12, marginTop:2 }}>{open?"▲":"▼"}</span>
+        <span style={{ float: "right", color: "#64748b", fontSize: 13, marginTop: 2 }}>
+          {open ? "▲" : "▼"}
+        </span>
       </div>
-      {open && <div style={{ marginTop:12, paddingTop:12, borderTop:"1px solid #1f2937" }}>{children}</div>}
+      {open && (
+        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid #1e293b" }}>
+          {children}
+        </div>
+      )}
     </Card>
   );
 }
 
-// ── TEAM STATUS ───────────────────────────────────────────────────────────────
 function TeamStatus({ cur, done }) {
   return (
-    <Card style={{ marginBottom:20 }}>
-      <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", marginBottom:12, fontWeight:700 }}>YOUR TEAM</div>
+    <Card style={{ marginBottom: 20 }}>
+      <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>YOUR TEAM</div>
       {TEAM.map(m => {
-        const active = cur===m.id, isDone = done.includes(m.id);
+        const active = cur === m.id;
+        const isDone = done.includes(m.id);
         return (
-          <div key={m.id} style={{ display:"flex", alignItems:"center", gap:12, marginBottom:10, opacity:isDone||active?1:0.25, transition:"opacity .3s" }}>
-            <div style={{ width:38, height:38, borderRadius:8, flexShrink:0, background:isDone?m.color+"18":active?m.color+"12":"#0f1117", border:`1px solid ${isDone?m.color+"55":active?m.color+"33":"#1f2937"}`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:17 }}>
-              {isDone?"✓":m.emoji}
+          <div key={m.id} style={{
+            display: "flex", alignItems: "center", gap: 12, marginBottom: 10,
+            opacity: isDone || active ? 1 : 0.25, transition: "opacity .3s",
+          }}>
+            <div style={{
+              width: 38, height: 38, borderRadius: 8, flexShrink: 0,
+              background: isDone ? m.color + "20" : active ? m.color + "15" : "#0f1117",
+              border: `1px solid ${isDone ? m.color + "70" : active ? m.color + "50" : "#1e293b"}`,
+              display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17,
+            }}>{isDone ? "✓" : m.emoji}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: isDone ? m.color : active ? m.color : "#475569", letterSpacing: 1 }}>{m.name}</div>
+              <div style={{ fontSize: 9, color: "#475569", marginTop: 1 }}>{m.role}</div>
             </div>
-            <div style={{ flex:1 }}>
-              <div style={{ fontSize:12, fontWeight:700, color:isDone?m.color:active?m.color:"#374151", letterSpacing:1 }}>{m.name}</div>
-              <div style={{ fontSize:9, color:"#374151", marginTop:1 }}>{m.role}</div>
-            </div>
-            {active && <div style={{ fontSize:9, color:m.color, animation:"pulse 1.5s infinite" }}>WORKING...</div>}
+            {active && <div style={{ fontSize: 9, color: m.color, animation: "pulse 1.5s infinite" }}>WORKING...</div>}
           </div>
         );
       })}
@@ -134,26 +157,31 @@ function TeamStatus({ cur, done }) {
 
 // ── MAIN ──────────────────────────────────────────────────────────────────────
 export default function TITAN() {
-  const [wl, setWl]         = useState(DEFAULT_WATCHLIST);
-  const [tab, setTab]       = useState("brief");
+  const [wl, setWl]           = useState(DEFAULT_WATCHLIST);
+  const [tab, setTab]         = useState("brief");
   const [running, setRunning] = useState(false);
-  const [cur, setCur]       = useState(null);
-  const [done, setDone]     = useState([]);
-  const [news, setNews]     = useState([]);
-  const [sigs, setSigs]     = useState([]);
-  const [research, setRes]  = useState([]);
-  const [brief, setBrief]   = useState(null);
-  const [err, setErr]       = useState(null);
-  const [addSym, setAddSym] = useState("");
+  const [cur, setCur]         = useState(null);
+  const [done, setDone]       = useState([]);
+  const [news, setNews]       = useState([]);
+  const [sigs, setSigs]       = useState([]);
+  const [research, setRes]    = useState([]);
+  const [brief, setBrief]     = useState(null);
+  const [err, setErr]         = useState(null);
+  const [addSym, setAddSym]   = useState("");
   const [addName, setAddName] = useState("");
   const [showAdd, setShowAdd] = useState(false);
 
-  // Load watchlist
   useEffect(() => {
-    try { window.storage?.get("titan_wl").then(r => { if (r?.value) try { setWl(JSON.parse(r.value)); } catch {} }).catch(()=>{}); } catch {}
+    try {
+      window.storage?.get("titan_wl").then(r => {
+        if (r?.value) try { setWl(JSON.parse(r.value)); } catch {}
+      }).catch(() => {});
+    } catch {}
   }, []);
 
-  const saveWl = async l => { try { await window.storage?.set("titan_wl", JSON.stringify(l)); } catch {} };
+  const saveWl = async l => {
+    try { await window.storage?.set("titan_wl", JSON.stringify(l)); } catch {}
+  };
 
   const complete = done.length === 4;
   const symbols  = wl.map(t => t.symbol).join(", ");
@@ -163,122 +191,157 @@ export default function TITAN() {
     setNews([]); setSigs([]); setRes([]); setBrief(null); setErr(null);
 
     try {
-      // ── MORGAN ──────────────────────────────────────────────────────────────
+      // ── MORGAN — News ──────────────────────────────────────────────────────
       setCur("morgan");
       const mRaw = await ask(
-        `You are MORGAN, TITAN's news analyst. Return ONLY a raw JSON object — no markdown fences, no extra text.
+        `You are MORGAN, TITAN's news analyst. Return ONLY a raw JSON object, no markdown, no extra text.
 Schema: {"news":[{"headline":"string","impact":"HIGH|MEDIUM|LOW","bias":"BULL|BEAR|NEUTRAL","detail":"2-3 sentences","affects":["TICKER"],"tradeAngle":"specific trade idea"}]}
-Return 5-6 items. Focus on: ${symbols}`,
-        `Today is ${TODAY}. You are analyzing the current market for TITAN hedge fund. Based on your knowledge of recent market conditions, earnings calendars, Fed policy, geopolitical events (Iran/oil, US-China trade), and sector news, write the most important news items affecting these tickers: ${symbols}. Include NVDA earnings May 20, any upcoming earnings, macro data, and sector catalysts. Be specific and actionable.`
+Return 5-6 items. Focus on tickers: ${symbols}`,
+        `Today is ${TODAY}. Analyze current market conditions for TITAN hedge fund. Cover: NVDA earnings May 20, upcoming earnings calendars, Fed policy signals, geopolitical events (Iran/oil, US-China trade), sector rotation, and any major analyst calls. Which tickers from this list are most affected: ${symbols}. Be specific and actionable.`
       );
       const mData = safeJSON(mRaw);
       setNews(mData?.news || []);
       setDone(d => [...d, "morgan"]);
 
-      // ── ATLAS ───────────────────────────────────────────────────────────────
+      const newsCtx = (mData?.news || []).slice(0, 4)
+        .map(n => `${n.headline} [${n.bias}] affects:${(n.affects || []).join(",")}`)
+        .join(" | ");
+
+      // ── ATLAS — Signals BATCH 1 (first 9 tickers) ─────────────────────────
       setCur("atlas");
-      const newsCtx = (mData?.news||[]).slice(0,5).map(n=>`${n.headline} [${n.bias}] affects:${(n.affects||[]).join(",")}`).join(" | ");
-      const aRaw = await ask(
-        `You are ATLAS, TITAN's market scanner. Return ONLY a raw JSON object — no markdown fences, no extra text.
-Schema: {"signals":[{"symbol":"string","signal":"STRONG BUY|BUY|NEUTRAL|SELL|STRONG SELL","conviction":1-100,"timeframe":"INTRADAY|2-3 DAYS|1-2 WEEKS|3-4 WEEKS","catalyst":"one line","play":"e.g. QQQ $490C May 21 or SKIP","reasoning":"2 sentences","emoji":"📊"}]}
-Generate a signal for EVERY ticker in this list: ${symbols}`,
-        `Today is ${TODAY}. Market context: ${newsCtx}. Generate trading signals for every single ticker: ${symbols}. For each one: pick a timeframe based on the opportunity, give a specific options play with real strike and expiry date if applicable, assign conviction 1-100. Consider: markets at ATH, inflation elevated, NVDA earnings May 20, Fed on hold.`
+      const batch1 = wl.slice(0, 9).map(t => t.symbol).join(", ");
+      const batch2 = wl.slice(9).map(t => t.symbol).join(", ");
+
+      const sigSchema = `{"signals":[{"symbol":"string","signal":"STRONG BUY|BUY|NEUTRAL|SELL|STRONG SELL","conviction":1-100,"timeframe":"INTRADAY|2-3 DAYS|1-2 WEEKS|3-4 WEEKS","catalyst":"one line reason","play":"e.g. QQQ $490C May 21 or SKIP","reasoning":"2 sentences","emoji":"📊"}]}`;
+
+      const a1Raw = await ask(
+        `You are ATLAS, TITAN's market scanner. Return ONLY a raw JSON object, no markdown. Schema: ${sigSchema}`,
+        `Today is ${TODAY}. Context: ${newsCtx}. Generate signals for ONLY these tickers: ${batch1}. For each: specific options play with real strike+expiry, conviction 1-100, best timeframe for the opportunity. Consider NVDA earnings May 20 as the week's biggest catalyst.`
       );
-      const aData = safeJSON(aRaw);
-      setSigs(aData?.signals || []);
+      const a1Data = safeJSON(a1Raw);
+      const sigs1 = a1Data?.signals || [];
+
+      const a2Raw = await ask(
+        `You are ATLAS, TITAN's market scanner. Return ONLY a raw JSON object, no markdown. Schema: ${sigSchema}`,
+        `Today is ${TODAY}. Context: ${newsCtx}. Generate signals for ONLY these tickers: ${batch2}. For each: specific options play with real strike+expiry, conviction 1-100, best timeframe for the opportunity. Consider NVDA earnings May 20 as the week's biggest catalyst.`
+      );
+      const a2Data = safeJSON(a2Raw);
+      const sigs2 = a2Data?.signals || [];
+
+      const allSigs = [...sigs1, ...sigs2];
+      setSigs(allSigs);
       setDone(d => [...d, "atlas"]);
 
-      // ── NOVA ────────────────────────────────────────────────────────────────
+      // ── NOVA — Research ────────────────────────────────────────────────────
       setCur("nova");
       const nRaw = await ask(
-        `You are NOVA, TITAN's research division. Find new opportunities OUTSIDE the watchlist. Return ONLY a raw JSON object — no markdown fences, no extra text.
-Schema: {"research":[{"symbol":"string","name":"string","sector":"string","potential":"HIGH|MEDIUM","timeframe":"string","thesis":"one punchy sentence","detail":"3-4 sentences with full thesis","entry":"price or level","target":"price target","risk":"LOW|MEDIUM|HIGH"}]}
-Return exactly 3 ideas. Do NOT include any of these tickers: ${symbols}`,
-        `Today is ${TODAY}. Find 3 compelling stock opportunities not on this list: ${symbols}. Look for: upcoming earnings catalysts next 2-4 weeks, sector rotation plays, AI infrastructure names, semiconductor supply chain, cybersecurity, biotech catalysts, unusual setups. Give real price targets and entry levels. Be specific and original.`
+        `You are NOVA, TITAN's research division. Find new opportunities OUTSIDE the watchlist. Return ONLY a raw JSON object, no markdown.
+Schema: {"research":[{"symbol":"string","name":"string","sector":"string","potential":"HIGH|MEDIUM","timeframe":"string","thesis":"one punchy sentence","detail":"3-4 sentences","entry":"price","target":"price","risk":"LOW|MEDIUM|HIGH"}]}
+Return exactly 3 ideas NOT in this list: ${symbols}`,
+        `Today is ${TODAY}. Find 3 compelling stock opportunities not on this list: ${symbols}. Look for: upcoming earnings catalysts in next 2-4 weeks, AI infrastructure plays, semiconductor supply chain, cybersecurity, unusual setups. Give real entry and target prices.`
       );
       const nData = safeJSON(nRaw);
       setRes(nData?.research || []);
       setDone(d => [...d, "nova"]);
 
-      // ── REX ─────────────────────────────────────────────────────────────────
+      // ── REX — CEO Brief ────────────────────────────────────────────────────
       setCur("rex");
-      const topSigs = (aData?.signals||[]).sort((a,b)=>(b.conviction||0)-(a.conviction||0)).slice(0,5).map(s=>`${s.symbol}:${s.signal}(${s.conviction}%) ${s.play} [${s.timeframe}]`).join(" | ");
-      const topNews = (mData?.news||[]).slice(0,3).map(n=>n.headline).join(" | ");
-      const topRes  = (nData?.research||[]).map(r=>`${r.symbol}:${r.thesis}`).join(" | ");
+      const topSigs = allSigs
+        .sort((a, b) => (b.conviction || 0) - (a.conviction || 0))
+        .slice(0, 5)
+        .map(s => `${s.symbol}:${s.signal}(${s.conviction}%) ${s.play} [${s.timeframe}]`)
+        .join(" | ");
+      const topNews = (mData?.news || []).slice(0, 3).map(n => n.headline).join(" | ");
+      const topRes  = (nData?.research || []).map(r => `${r.symbol}:${r.thesis}`).join(" | ");
 
       const rRaw = await ask(
-        `You are REX, TITAN's head portfolio manager and risk officer reporting to the CEO. Return ONLY a raw JSON object — no markdown fences, no extra text.
-Schema: {"headline":"punchy 1-sentence day summary","marketMood":"RISK ON|RISK OFF|MIXED","weeklyTheme":"1-sentence big picture","topPlay":{"symbol":"string","direction":"CALL|PUT|LONG|SHORT|SKIP","strike":"string","expiry":"string","timeframe":"string","entry":"specific timing","target":"% gain","risk":"$150","conviction":1-100,"why":"2-3 sentences referencing actual news"},"alsoWatch":[{"symbol":"string","note":"string"}],"avoid":["ticker — reason"],"rexNote":"1-2 sentence personal risk warning"}`,
-        `Today: ${TODAY}. TOP NEWS: ${topNews}. TOP SIGNALS: ${topSigs}. NOVA RESEARCH: ${topRes}. Build the CEO morning brief for a 19-year-old options trader with $150-200 risk budget. Pick the single highest-conviction trade available — any ticker, any direction, any timeframe. Reference the actual news in the reasoning. Be direct, specific, no fluff.`
+        `You are REX, TITAN's head portfolio manager. Return ONLY a raw JSON object, no markdown.
+Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|MIXED","weeklyTheme":"1-sentence big picture","topPlay":{"symbol":"string","direction":"CALL|PUT|LONG|SHORT|SKIP","strike":"string","expiry":"string","timeframe":"string","entry":"specific timing","target":"% gain","risk":"$150","conviction":1-100,"why":"2-3 sentences referencing actual news"},"alsoWatch":[{"symbol":"string","note":"string"}],"avoid":["ticker — reason"],"rexNote":"1-2 sentence personal risk warning"}`,
+        `Today: ${TODAY}. TOP NEWS: ${topNews}. TOP SIGNALS: ${topSigs}. NOVA: ${topRes}. Build CEO brief for a 19-year-old options trader with $150-200 budget. Pick the single highest-conviction trade — any ticker, any direction, any timeframe. Reference real news in reasoning.`
       );
       const rData = safeJSON(rRaw);
       setBrief(rData);
       setDone(d => [...d, "rex"]);
       setTab("brief");
 
-    } catch(e) {
+    } catch (e) {
       setErr(e.message);
     }
-    setCur(null); setRunning(false);
+    setCur(null);
+    setRunning(false);
   }, [wl]);
-
-  const tp   = brief?.topPlay;
-  const tpc  = tp ? dirCol(tp.direction) : "#9ca3af";
-  const bull = sigs.filter(s=>s.signal?.toUpperCase().includes("BUY")).length;
-  const bear = sigs.filter(s=>s.signal?.toUpperCase().includes("SELL")).length;
 
   const addStock = async () => {
     const sym = addSym.trim().toUpperCase();
-    if (!sym || wl.find(t=>t.symbol===sym)) { setAddSym(""); return; }
-    const next = [...wl, { symbol:sym, name:addName||sym, sector:"CUSTOM", emoji:"⭐" }];
-    setWl(next); await saveWl(next); setAddSym(""); setAddName(""); setShowAdd(false);
+    if (!sym || wl.find(t => t.symbol === sym)) { setAddSym(""); return; }
+    const next = [...wl, { symbol: sym, name: addName || sym, sector: "CUSTOM", emoji: "⭐" }];
+    setWl(next); await saveWl(next);
+    setAddSym(""); setAddName(""); setShowAdd(false);
   };
 
   const removeStock = async sym => {
-    const next = wl.filter(t=>t.symbol!==sym); setWl(next); await saveWl(next);
+    const next = wl.filter(t => t.symbol !== sym);
+    setWl(next); await saveWl(next);
   };
 
-  // ── STYLES ────────────────────────────────────────────────────────────────
+  const tp   = brief?.topPlay;
+  const tpc  = tp ? dirCol(tp.direction) : "#94a3b8";
+  const bull = sigs.filter(s => s.signal?.toUpperCase().includes("BUY")).length;
+  const bear = sigs.filter(s => s.signal?.toUpperCase().includes("SELL")).length;
+
   const tabStyle = active => ({
-    flex:1, padding:"9px 0", background:active?"#1e2538":"transparent",
-    border:`1px solid ${active?"#3b4568":"#1f2937"}`, borderRadius:8,
-    color:active?"#93c5fd":"#4b5563", fontSize:10, fontFamily:"monospace",
-    cursor:"pointer", letterSpacing:0.5, fontWeight:active?700:400,
+    flex: 1, padding: "9px 0",
+    background: active ? "#1e2538" : "transparent",
+    border: `1px solid ${active ? "#3b4568" : "#1e293b"}`,
+    borderRadius: 8,
+    color: active ? "#93c5fd" : "#64748b",
+    fontSize: 10, fontFamily: "monospace",
+    cursor: "pointer", letterSpacing: 0.5,
+    fontWeight: active ? 700 : 400,
   });
 
   const inputStyle = {
-    width:"100%", background:"#0f1117", border:"1px solid #1f2937",
-    borderRadius:8, padding:"10px 14px", color:"#e2e8f0", fontSize:12,
-    fontFamily:"monospace", marginBottom:8,
+    width: "100%", background: "#0f1117",
+    border: "1px solid #1e293b", borderRadius: 8,
+    padding: "10px 14px", color: "#e2e8f0",
+    fontSize: 12, fontFamily: "monospace", marginBottom: 8,
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:"#0f1117", color:"#e2e8f0", fontFamily:"'Courier New',monospace", padding:"20px 16px 80px", width:"100%" }}>
+    <div style={{
+      minHeight: "100vh", background: "#0f1117", color: "#e2e8f0",
+      fontFamily: "'Courier New', monospace",
+      padding: "20px 16px 80px", width: "100%",
+    }}>
       <style>{`
-        *{box-sizing:border-box;margin:0;padding:0}
-        @keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
-        @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-        ::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:#1f2937;border-radius:2px}
-        button:active{transform:scale(.97)}
-        input::placeholder{color:#374151}
-        input{outline:none}
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        @keyframes pulse { 0%,100%{opacity:.3} 50%{opacity:1} }
+        @keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 2px; }
+        button:active { transform: scale(.97); }
+        input::placeholder { color: #475569; }
+        input { outline: none; }
       `}</style>
 
       {/* HEADER */}
-      <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", marginBottom:20 }}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
         <div>
-          <div style={{ fontSize:30, fontWeight:900, letterSpacing:5, color:"#f1f5f9" }}>TITAN</div>
-          <div style={{ fontSize:8, color:"#1f2937", letterSpacing:2, marginTop:2 }}>TACTICAL INTELLIGENCE FOR TRADING, ACCOUNTING & NETWORKS</div>
-          <div style={{ fontSize:9, color:"#1f2937", letterSpacing:1, marginTop:2 }}>{TODAY.toUpperCase()}</div>
+          <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: 5, color: "#f1f5f9" }}>TITAN</div>
+          <div style={{ fontSize: 8, color: "#334155", letterSpacing: 2, marginTop: 2 }}>TACTICAL INTELLIGENCE FOR TRADING, ACCOUNTING & NETWORKS</div>
+          <div style={{ fontSize: 9, color: "#334155", letterSpacing: 1, marginTop: 2 }}>{TODAY.toUpperCase()}</div>
         </div>
         {complete && (
-          <div style={{ textAlign:"right", flexShrink:0 }}>
-            <span style={{ fontSize:10, padding:"3px 10px", borderRadius:4, background: brief?.marketMood==="RISK ON"?"#10b98122":"#ef444422", color:brief?.marketMood==="RISK ON"?"#10b981":"#ef4444", border:`1px solid ${brief?.marketMood==="RISK ON"?"#10b98144":"#ef444444"}`, fontWeight:700 }}>
-              {brief?.marketMood||"MIXED"}
-            </span>
-            <div style={{ fontSize:10, marginTop:6, color:"#4b5563" }}>
-              <span style={{ color:"#10b981", marginRight:8 }}>▲{bull}</span>
-              <span style={{ color:"#ef4444" }}>▼{bear}</span>
+          <div style={{ textAlign: "right", flexShrink: 0 }}>
+            <span style={{
+              fontSize: 10, padding: "3px 10px", borderRadius: 4, fontWeight: 700,
+              background: brief?.marketMood === "RISK ON" ? "#10b98125" : brief?.marketMood === "RISK OFF" ? "#ef444425" : "#f59e0b25",
+              color: brief?.marketMood === "RISK ON" ? "#10b981" : brief?.marketMood === "RISK OFF" ? "#ef4444" : "#f59e0b",
+              border: `1px solid ${brief?.marketMood === "RISK ON" ? "#10b98150" : brief?.marketMood === "RISK OFF" ? "#ef444450" : "#f59e0b50"}`,
+            }}>{brief?.marketMood || "MIXED"}</span>
+            <div style={{ fontSize: 10, marginTop: 6 }}>
+              <span style={{ color: "#10b981", marginRight: 8 }}>▲{bull}</span>
+              <span style={{ color: "#ef4444" }}>▼{bear}</span>
             </div>
           </div>
         )}
@@ -286,129 +349,168 @@ Schema: {"headline":"punchy 1-sentence day summary","marketMood":"RISK ON|RISK O
 
       {/* START */}
       {!running && !complete && (
-        <button onClick={run} style={{ width:"100%", padding:"18px 0", marginBottom:20, background:"linear-gradient(135deg,#1a2035,#1e2845)", border:"1px solid #3b82f644", borderRadius:12, color:"#93c5fd", fontSize:14, fontFamily:"monospace", cursor:"pointer", letterSpacing:3, fontWeight:700 }}>
-          ⚡ ASSEMBLE THE TEAM
-        </button>
+        <button onClick={run} style={{
+          width: "100%", padding: "18px 0", marginBottom: 20,
+          background: "linear-gradient(135deg,#1a2035,#1e2845)",
+          border: "1px solid #3b82f660", borderRadius: 12,
+          color: "#93c5fd", fontSize: 14, fontFamily: "monospace",
+          cursor: "pointer", letterSpacing: 3, fontWeight: 700,
+        }}>⚡ ASSEMBLE THE TEAM</button>
       )}
 
       {/* REFRESH */}
       {!running && complete && (
-        <button onClick={run} style={{ width:"100%", padding:"9px 0", marginBottom:14, background:"transparent", border:"1px solid #1f2937", borderRadius:9, color:"#374151", fontSize:9, fontFamily:"monospace", cursor:"pointer", letterSpacing:2 }}>
-          ↺ NEW BRIEFING
-        </button>
+        <button onClick={run} style={{
+          width: "100%", padding: "9px 0", marginBottom: 14,
+          background: "transparent", border: "1px solid #1e293b",
+          borderRadius: 9, color: "#475569", fontSize: 9,
+          fontFamily: "monospace", cursor: "pointer", letterSpacing: 2,
+        }}>↺ NEW BRIEFING</button>
       )}
 
       {/* TEAM */}
-      {(running||complete) && <TeamStatus cur={cur} done={done} />}
+      {(running || complete) && <TeamStatus cur={cur} done={done} />}
 
       {/* ERROR */}
       {err && (
-        <div style={{ background:"#ef444411", border:"1px solid #ef444433", borderRadius:10, padding:14, marginBottom:14, fontSize:11, color:"#fca5a5", lineHeight:1.7 }}>
-          ⚠️ {err}<br/>
-          <span style={{ fontSize:9, color:"#7f1d1d", marginTop:4, display:"block" }}>Check: console.anthropic.com → Billing has funds → API key is correct in Vercel env vars</span>
+        <div style={{
+          background: "#ef444415", border: "1px solid #ef444440",
+          borderRadius: 10, padding: 14, marginBottom: 14,
+          fontSize: 11, color: "#fca5a5", lineHeight: 1.7,
+        }}>
+          ⚠️ {err}
+          <div style={{ fontSize: 9, color: "#7f1d1d", marginTop: 6 }}>
+            Check: console.anthropic.com → Billing has funds → API key correct in Vercel
+          </div>
         </div>
       )}
 
       {/* TABS */}
       {complete && (
-        <div style={{ display:"flex", gap:4, marginBottom:14 }}>
-          {[{id:"brief",l:"📋 BRIEF"},{id:"news",l:"📰 NEWS"},{id:"signals",l:"📡 SIGNALS"},{id:"research",l:"🔬 RESEARCH"},{id:"watchlist",l:"👁 LIST"}].map(t=>(
-            <button key={t.id} onClick={()=>setTab(t.id)} style={tabStyle(tab===t.id)}>{t.l}</button>
+        <div style={{ display: "flex", gap: 4, marginBottom: 14 }}>
+          {[
+            { id: "brief",     l: "📋 BRIEF"    },
+            { id: "news",      l: "📰 NEWS"     },
+            { id: "signals",   l: "📡 SIGNALS"  },
+            { id: "research",  l: "🔬 RESEARCH" },
+            { id: "watchlist", l: "👁 LIST"     },
+          ].map(t => (
+            <button key={t.id} onClick={() => setTab(t.id)} style={tabStyle(tab === t.id)}>{t.l}</button>
           ))}
         </div>
       )}
 
       {/* ── BRIEF ── */}
-      {complete && tab==="brief" && (
-        <div style={{ animation:"fadeUp .3s ease" }}>
-          {brief?.headline && <div style={{ fontSize:15, fontWeight:700, color:"#c7d2fe", marginBottom:10, lineHeight:1.6, borderLeft:"3px solid #3b82f6", paddingLeft:14 }}>{brief.headline}</div>}
-          {brief?.weeklyTheme && <div style={{ fontSize:10, color:"#4b5563", marginBottom:18, paddingLeft:14, fontStyle:"italic" }}>BIG PICTURE: {brief.weeklyTheme}</div>}
-
-          {tp && tp.direction!=="SKIP" && (
-            <div style={{ background:`linear-gradient(135deg,${tpc}0d,#161b27)`, border:`1px solid ${tpc}44`, borderRadius:14, padding:20, marginBottom:14, position:"relative", overflow:"hidden" }}>
-              <div style={{ position:"absolute", top:0, left:0, right:0, height:2, background:`linear-gradient(90deg,transparent,${tpc},transparent)` }}/>
-              <div style={{ fontSize:9, color:tpc, letterSpacing:2, marginBottom:12, fontWeight:700 }}>🏆 TODAY'S PLAY — REX APPROVED</div>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:14 }}>
-                <div>
-                  <div style={{ fontSize:34, fontWeight:900, color:"#f1f5f9", letterSpacing:3, lineHeight:1 }}>{tp.symbol}</div>
-                  <div style={{ fontSize:13, color:tpc, fontWeight:700, marginTop:6 }}>{tp.direction} · {tp.strike} · {tp.expiry}</div>
-                  {tp.timeframe && <div style={{ fontSize:9, color:"#4b5563", marginTop:4, letterSpacing:1 }}>{tp.timeframe}</div>}
-                </div>
-                <div style={{ textAlign:"right" }}>
-                  <div style={{ fontSize:9, color:"#4b5563", letterSpacing:1 }}>CONVICTION</div>
-                  <div style={{ fontSize:34, fontWeight:900, color:tpc, lineHeight:1.1 }}>{tp.conviction}%</div>
-                </div>
-              </div>
-              <div style={{ display:"flex", gap:8, marginBottom:14 }}>
-                {[{l:"ENTRY",v:tp.entry},{l:"TARGET",v:tp.target},{l:"RISK",v:tp.risk}].map(s=>(
-                  <div key={s.l} style={{ flex:1, background:"#0f1117", borderRadius:8, padding:"8px 6px", textAlign:"center" }}>
-                    <div style={{ fontSize:8, color:"#4b5563", letterSpacing:1 }}>{s.l}</div>
-                    <div style={{ fontSize:11, color:"#e2e8f0", fontWeight:600, marginTop:3 }}>{s.v}</div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ fontSize:12, color:"#94a3b8", lineHeight:1.8 }}>{tp.why}</div>
+      {complete && tab === "brief" && (
+        <div style={{ animation: "fadeUp .3s ease" }}>
+          {brief?.headline && (
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#c7d2fe", marginBottom: 10, lineHeight: 1.6, borderLeft: "3px solid #3b82f6", paddingLeft: 14 }}>
+              {brief.headline}
+            </div>
+          )}
+          {brief?.weeklyTheme && (
+            <div style={{ fontSize: 10, color: "#64748b", marginBottom: 18, paddingLeft: 14, fontStyle: "italic" }}>
+              BIG PICTURE: {brief.weeklyTheme}
             </div>
           )}
 
-          {tp?.direction==="SKIP" && (
-            <Card style={{ textAlign:"center", padding:24 }}>
-              <div style={{ fontSize:24, marginBottom:8 }}>🚫</div>
-              <div style={{ fontSize:13, color:"#6b7280", fontWeight:700 }}>NO TRADE TODAY</div>
-              <div style={{ fontSize:11, color:"#4b5563", marginTop:8, lineHeight:1.7 }}>{tp.why}</div>
+          {/* TOP PLAY */}
+          {tp && tp.direction !== "SKIP" && (
+            <div style={{
+              background: `linear-gradient(135deg,${tpc}12,#161b27)`,
+              border: `1px solid ${tpc}50`, borderRadius: 14, padding: 20,
+              marginBottom: 14, position: "relative", overflow: "hidden",
+            }}>
+              <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg,transparent,${tpc},transparent)` }} />
+              <div style={{ fontSize: 9, color: tpc, letterSpacing: 2, marginBottom: 12, fontWeight: 700 }}>🏆 TODAY'S PLAY — REX APPROVED</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
+                <div>
+                  <div style={{ fontSize: 34, fontWeight: 900, color: "#f1f5f9", letterSpacing: 3, lineHeight: 1 }}>{tp.symbol}</div>
+                  <div style={{ fontSize: 13, color: tpc, fontWeight: 700, marginTop: 6 }}>{tp.direction} · {tp.strike} · {tp.expiry}</div>
+                  {tp.timeframe && <div style={{ fontSize: 9, color: "#64748b", marginTop: 4, letterSpacing: 1 }}>{tp.timeframe}</div>}
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontSize: 9, color: "#64748b", letterSpacing: 1 }}>CONVICTION</div>
+                  <div style={{ fontSize: 34, fontWeight: 900, color: tpc, lineHeight: 1.1 }}>{tp.conviction}%</div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+                {[{ l: "ENTRY", v: tp.entry }, { l: "TARGET", v: tp.target }, { l: "RISK", v: tp.risk }].map(s => (
+                  <div key={s.l} style={{ flex: 1, background: "#0f1117", borderRadius: 8, padding: "8px 6px", textAlign: "center" }}>
+                    <div style={{ fontSize: 8, color: "#64748b", letterSpacing: 1 }}>{s.l}</div>
+                    <div style={{ fontSize: 11, color: "#e2e8f0", fontWeight: 600, marginTop: 3 }}>{s.v}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.8 }}>{tp.why}</div>
+            </div>
+          )}
+
+          {tp?.direction === "SKIP" && (
+            <Card style={{ textAlign: "center", padding: 24 }}>
+              <div style={{ fontSize: 24, marginBottom: 8 }}>🚫</div>
+              <div style={{ fontSize: 13, color: "#94a3b8", fontWeight: 700 }}>NO TRADE TODAY</div>
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, lineHeight: 1.7 }}>{tp.why}</div>
             </Card>
           )}
 
-          {brief?.alsoWatch?.length>0 && (
+          {/* ALSO WATCH */}
+          {brief?.alsoWatch?.length > 0 && (
             <Card>
-              <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", marginBottom:12, fontWeight:700 }}>👁 ALSO WATCHING</div>
-              {brief.alsoWatch.map((w,i)=>(
-                <div key={i} style={{ display:"flex", gap:12, marginBottom:10 }}>
-                  <span style={{ fontSize:12, fontWeight:800, color:"#818cf8", minWidth:54, flexShrink:0 }}>{w.symbol}</span>
-                  <span style={{ fontSize:11, color:"#6b7280", lineHeight:1.7 }}>{w.note}</span>
+              <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>👁 ALSO WATCHING</div>
+              {brief.alsoWatch.map((w, i) => (
+                <div key={i} style={{ display: "flex", gap: 12, marginBottom: 10 }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: "#818cf8", minWidth: 54, flexShrink: 0 }}>{w.symbol}</span>
+                  <span style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.7 }}>{w.note}</span>
                 </div>
               ))}
             </Card>
           )}
 
+          {/* REX NOTE */}
           {brief?.rexNote && (
-            <Card style={{ background:"#1c1a0f", border:"1px solid #fbbf2433" }}>
-              <div style={{ fontSize:9, letterSpacing:2, color:"#fbbf24", marginBottom:8, fontWeight:700 }}>⚖️ REX SAYS</div>
-              <div style={{ fontSize:12, color:"#a16207", lineHeight:1.8 }}>{brief.rexNote}</div>
+            <Card style={{ background: "#1c1a0f", border: "1px solid #fbbf2440" }}>
+              <div style={{ fontSize: 9, letterSpacing: 2, color: "#fbbf24", marginBottom: 8, fontWeight: 700 }}>⚖️ REX SAYS</div>
+              <div style={{ fontSize: 12, color: "#b45309", lineHeight: 1.8 }}>{brief.rexNote}</div>
             </Card>
           )}
 
-          {brief?.avoid?.length>0 && (
-            <Card style={{ background:"#1a1215", border:"1px solid #ef444422" }}>
-              <div style={{ fontSize:9, letterSpacing:2, color:"#ef4444", marginBottom:8, fontWeight:700 }}>🚫 AVOID TODAY</div>
-              {brief.avoid.map((a,i)=><div key={i} style={{ fontSize:11, color:"#7f1d1d", marginBottom:6, lineHeight:1.6 }}>• {a}</div>)}
+          {/* AVOID */}
+          {brief?.avoid?.length > 0 && (
+            <Card style={{ background: "#1a1215", border: "1px solid #ef444430" }}>
+              <div style={{ fontSize: 9, letterSpacing: 2, color: "#ef4444", marginBottom: 8, fontWeight: 700 }}>🚫 AVOID TODAY</div>
+              {brief.avoid.map((a, i) => (
+                <div key={i} style={{ fontSize: 11, color: "#9f1239", marginBottom: 6, lineHeight: 1.6 }}>• {a}</div>
+              ))}
             </Card>
           )}
         </div>
       )}
 
       {/* ── NEWS ── */}
-      {complete && tab==="news" && (
-        <div style={{ animation:"fadeUp .3s ease" }}>
-          <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", marginBottom:12, fontWeight:700 }}>MORGAN'S DESK · TAP ANY CARD TO EXPAND</div>
-          {news.length===0
-            ? <Card><div style={{ color:"#4b5563", fontSize:11, textAlign:"center", padding:20 }}>No news — run a new briefing</div></Card>
-            : news.map((item,i)=>(
-              <Expand key={i} borderColor={impCol(item.impact)+"44"} summary={
+      {complete && tab === "news" && (
+        <div style={{ animation: "fadeUp .3s ease" }}>
+          <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>MORGAN'S DESK · TAP ANY CARD TO EXPAND</div>
+          {news.length === 0
+            ? <Card><div style={{ color: "#64748b", fontSize: 11, textAlign: "center", padding: 20 }}>No news — run a new briefing</div></Card>
+            : news.map((item, i) => (
+              <Expand key={i} borderColor={impCol(item.impact) + "50"} summary={
                 <div>
-                  <div style={{ marginBottom:6 }}>
-                    <Bdg text={`${item.impact||"?"} IMPACT`} color={impCol(item.impact)} />
+                  <div style={{ marginBottom: 6 }}>
+                    <Bdg text={`${item.impact || "?"} IMPACT`} color={impCol(item.impact)} />
                     <Bdg text={item.bias} color={biasCol(item.bias)} />
-                    {(item.affects||[]).slice(0,4).map(a=><Bdg key={a} text={a} color="#6366f1"/>)}
+                    {(item.affects || []).slice(0, 4).map(a => <Bdg key={a} text={a} color="#6366f1" />)}
                   </div>
-                  <div style={{ fontSize:12, color:"#e2e8f0", lineHeight:1.6, fontWeight:600, paddingRight:20 }}>{item.headline}</div>
+                  <div style={{ fontSize: 12, color: "#e2e8f0", lineHeight: 1.6, fontWeight: 600, paddingRight: 20 }}>
+                    {item.headline}
+                  </div>
                 </div>
               }>
-                <div style={{ fontSize:11, color:"#9ca3af", lineHeight:1.8, marginBottom:10 }}>{item.detail}</div>
+                <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.8, marginBottom: 10 }}>{item.detail}</div>
                 {item.tradeAngle && (
-                  <div style={{ background:biasCol(item.bias)+"0f", border:`1px solid ${biasCol(item.bias)}22`, borderRadius:8, padding:"8px 12px" }}>
-                    <div style={{ fontSize:9, color:biasCol(item.bias), letterSpacing:1, marginBottom:4, fontWeight:700 }}>📐 TRADE ANGLE</div>
-                    <div style={{ fontSize:11, color:biasCol(item.bias)+"cc" }}>{item.tradeAngle}</div>
+                  <div style={{ background: biasCol(item.bias) + "12", border: `1px solid ${biasCol(item.bias)}30`, borderRadius: 8, padding: "8px 12px" }}>
+                    <div style={{ fontSize: 9, color: biasCol(item.bias), letterSpacing: 1, marginBottom: 4, fontWeight: 700 }}>📐 TRADE ANGLE</div>
+                    <div style={{ fontSize: 11, color: biasCol(item.bias) }}>{item.tradeAngle}</div>
                   </div>
                 )}
               </Expand>
@@ -418,36 +520,36 @@ Schema: {"headline":"punchy 1-sentence day summary","marketMood":"RISK ON|RISK O
       )}
 
       {/* ── SIGNALS ── */}
-      {complete && tab==="signals" && (
-        <div style={{ animation:"fadeUp .3s ease" }}>
-          <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", marginBottom:12, fontWeight:700 }}>ATLAS SCANNER · SORTED BY CONVICTION · TAP TO EXPAND</div>
-          {sigs.length===0
-            ? <Card><div style={{ color:"#4b5563", fontSize:11, textAlign:"center", padding:20 }}>No signals — run a new briefing</div></Card>
-            : [...sigs].sort((a,b)=>(b.conviction||0)-(a.conviction||0)).map((s,i)=>(
-              <Expand key={i} borderColor={sigCol(s.signal)+"33"} summary={
-                <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                  <span style={{ fontSize:18 }}>{s.emoji||"📊"}</span>
-                  <div style={{ flex:1 }}>
-                    <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:4, flexWrap:"wrap" }}>
-                      <span style={{ fontSize:13, fontWeight:800, color:"#f1f5f9", letterSpacing:0.5 }}>{s.symbol}</span>
+      {complete && tab === "signals" && (
+        <div style={{ animation: "fadeUp .3s ease" }}>
+          <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>ATLAS SCANNER · SORTED BY CONVICTION · TAP TO EXPAND</div>
+          {sigs.length === 0
+            ? <Card><div style={{ color: "#64748b", fontSize: 11, textAlign: "center", padding: 20 }}>No signals — run a new briefing</div></Card>
+            : [...sigs].sort((a, b) => (b.conviction || 0) - (a.conviction || 0)).map((s, i) => (
+              <Expand key={i} borderColor={sigCol(s.signal) + "40"} summary={
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span style={{ fontSize: 18 }}>{s.emoji || "📊"}</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 13, fontWeight: 800, color: "#f1f5f9", letterSpacing: 0.5 }}>{s.symbol}</span>
                       <Bdg text={s.signal} color={sigCol(s.signal)} />
                       {s.timeframe && <Bdg text={s.timeframe} color="#6366f1" />}
                     </div>
-                    <div style={{ fontSize:10, color:"#6b7280", paddingRight:40 }}>{s.catalyst}</div>
+                    <div style={{ fontSize: 10, color: "#64748b", paddingRight: 40 }}>{s.catalyst}</div>
                   </div>
-                  <div style={{ textAlign:"right", flexShrink:0 }}>
-                    <div style={{ fontSize:18, fontWeight:900, color:sigCol(s.signal) }}>{s.conviction}%</div>
-                    <div style={{ fontSize:8, color:"#4b5563" }}>conviction</div>
+                  <div style={{ textAlign: "right", flexShrink: 0 }}>
+                    <div style={{ fontSize: 18, fontWeight: 900, color: sigCol(s.signal) }}>{s.conviction}%</div>
+                    <div style={{ fontSize: 8, color: "#475569" }}>conviction</div>
                   </div>
                 </div>
               }>
-                {s.play && s.play!=="SKIP" && (
-                  <div style={{ background:sigCol(s.signal)+"0f", border:`1px solid ${sigCol(s.signal)}33`, borderRadius:8, padding:"10px 12px", marginBottom:10 }}>
-                    <div style={{ fontSize:9, color:sigCol(s.signal), letterSpacing:1, marginBottom:4, fontWeight:700 }}>🎯 THE PLAY</div>
-                    <div style={{ fontSize:12, color:sigCol(s.signal), fontWeight:700 }}>{s.play}</div>
+                {s.play && s.play !== "SKIP" && (
+                  <div style={{ background: sigCol(s.signal) + "12", border: `1px solid ${sigCol(s.signal)}30`, borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>
+                    <div style={{ fontSize: 9, color: sigCol(s.signal), letterSpacing: 1, marginBottom: 4, fontWeight: 700 }}>🎯 THE PLAY</div>
+                    <div style={{ fontSize: 12, color: sigCol(s.signal), fontWeight: 700 }}>{s.play}</div>
                   </div>
                 )}
-                <div style={{ fontSize:11, color:"#9ca3af", lineHeight:1.8 }}>{s.reasoning}</div>
+                <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.8 }}>{s.reasoning}</div>
               </Expand>
             ))
           }
@@ -455,29 +557,29 @@ Schema: {"headline":"punchy 1-sentence day summary","marketMood":"RISK ON|RISK O
       )}
 
       {/* ── RESEARCH ── */}
-      {complete && tab==="research" && (
-        <div style={{ animation:"fadeUp .3s ease" }}>
-          <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", marginBottom:12, fontWeight:700 }}>NOVA RESEARCH · NEW OPPORTUNITIES OUTSIDE YOUR WATCHLIST</div>
-          {research.length===0
-            ? <Card><div style={{ color:"#4b5563", fontSize:11, textAlign:"center", padding:20 }}>No research — run a new briefing</div></Card>
-            : research.map((r,i)=>(
-              <Expand key={i} borderColor="#7c3aed44" summary={
+      {complete && tab === "research" && (
+        <div style={{ animation: "fadeUp .3s ease" }}>
+          <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>NOVA RESEARCH · NEW OPPORTUNITIES OUTSIDE YOUR WATCHLIST</div>
+          {research.length === 0
+            ? <Card><div style={{ color: "#64748b", fontSize: 11, textAlign: "center", padding: 20 }}>No research — run a new briefing</div></Card>
+            : research.map((r, i) => (
+              <Expand key={i} borderColor="#7c3aed50" summary={
                 <div>
-                  <div style={{ marginBottom:6 }}>
-                    <span style={{ fontSize:13, fontWeight:800, color:"#c084fc", letterSpacing:0.5, marginRight:8 }}>{r.symbol}</span>
+                  <div style={{ marginBottom: 6 }}>
+                    <span style={{ fontSize: 13, fontWeight: 800, color: "#c084fc", letterSpacing: 0.5, marginRight: 8 }}>{r.symbol}</span>
                     <Bdg text={r.sector} color="#7c3aed" />
-                    <Bdg text={`${r.potential} POTENTIAL`} color={r.potential==="HIGH"?"#10b981":"#f59e0b"} />
+                    <Bdg text={`${r.potential} POTENTIAL`} color={r.potential === "HIGH" ? "#10b981" : "#f59e0b"} />
                     {r.timeframe && <Bdg text={r.timeframe} color="#6366f1" />}
                   </div>
-                  <div style={{ fontSize:11, color:"#e2e8f0", lineHeight:1.6, paddingRight:20 }}>{r.thesis}</div>
+                  <div style={{ fontSize: 11, color: "#e2e8f0", lineHeight: 1.6, paddingRight: 20 }}>{r.thesis}</div>
                 </div>
               }>
-                <div style={{ fontSize:11, color:"#9ca3af", lineHeight:1.8, marginBottom:10 }}>{r.detail}</div>
-                <div style={{ display:"flex", gap:8 }}>
-                  {[{l:"ENTRY",v:r.entry},{l:"TARGET",v:r.target},{l:"RISK",v:r.risk}].filter(s=>s.v).map(s=>(
-                    <div key={s.l} style={{ flex:1, background:"#0f1117", borderRadius:8, padding:"8px 6px", textAlign:"center" }}>
-                      <div style={{ fontSize:8, color:"#4b5563", letterSpacing:1 }}>{s.l}</div>
-                      <div style={{ fontSize:11, color:"#e2e8f0", fontWeight:600, marginTop:3 }}>{s.v}</div>
+                <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.8, marginBottom: 10 }}>{r.detail}</div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {[{ l: "ENTRY", v: r.entry }, { l: "TARGET", v: r.target }, { l: "RISK", v: r.risk }].filter(s => s.v).map(s => (
+                    <div key={s.l} style={{ flex: 1, background: "#0f1117", borderRadius: 8, padding: "8px 6px", textAlign: "center" }}>
+                      <div style={{ fontSize: 8, color: "#64748b", letterSpacing: 1 }}>{s.l}</div>
+                      <div style={{ fontSize: 11, color: "#e2e8f0", fontWeight: 600, marginTop: 3 }}>{s.v}</div>
                     </div>
                   ))}
                 </div>
@@ -488,38 +590,56 @@ Schema: {"headline":"punchy 1-sentence day summary","marketMood":"RISK ON|RISK O
       )}
 
       {/* ── WATCHLIST ── */}
-      {tab==="watchlist" && (
-        <div style={{ animation:"fadeUp .3s ease" }}>
-          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14 }}>
-            <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", fontWeight:700 }}>WATCHLIST ({wl.length} STOCKS)</div>
-            <button onClick={()=>setShowAdd(o=>!o)} style={{ background:"#1e2538", border:"1px solid #3b4568", borderRadius:6, padding:"5px 14px", color:"#93c5fd", fontSize:9, fontFamily:"monospace", cursor:"pointer" }}>+ ADD</button>
+      {tab === "watchlist" && (
+        <div style={{ animation: "fadeUp .3s ease" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", fontWeight: 700 }}>WATCHLIST ({wl.length} STOCKS)</div>
+            <button onClick={() => setShowAdd(o => !o)} style={{
+              background: "#1e2538", border: "1px solid #3b4568",
+              borderRadius: 6, padding: "5px 14px", color: "#93c5fd",
+              fontSize: 9, fontFamily: "monospace", cursor: "pointer",
+            }}>+ ADD</button>
           </div>
 
           {showAdd && (
-            <Card style={{ border:"1px solid #3b82f633", marginBottom:14 }}>
-              <div style={{ fontSize:9, letterSpacing:2, color:"#4b5563", marginBottom:12, fontWeight:700 }}>ADD STOCK</div>
-              <input value={addSym} onChange={e=>setAddSym(e.target.value.toUpperCase())} placeholder="TICKER SYMBOL" style={inputStyle} />
-              <input value={addName} onChange={e=>setAddName(e.target.value)} placeholder="Company name (optional)" style={inputStyle} />
-              <button onClick={addStock} style={{ width:"100%", padding:"10px 0", background:"#1e2538", border:"1px solid #3b82f644", borderRadius:8, color:"#93c5fd", fontSize:11, fontFamily:"monospace", cursor:"pointer" }}>ADD TO TITAN</button>
+            <Card style={{ border: "1px solid #3b82f640", marginBottom: 14 }}>
+              <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>ADD STOCK</div>
+              <input value={addSym} onChange={e => setAddSym(e.target.value.toUpperCase())} placeholder="TICKER SYMBOL" style={inputStyle} />
+              <input value={addName} onChange={e => setAddName(e.target.value)} placeholder="Company name (optional)" style={inputStyle} />
+              <button onClick={addStock} style={{
+                width: "100%", padding: "10px 0", background: "#1e2538",
+                border: "1px solid #3b82f640", borderRadius: 8,
+                color: "#93c5fd", fontSize: 11, fontFamily: "monospace", cursor: "pointer",
+              }}>ADD TO TITAN</button>
             </Card>
           )}
 
-          {wl.map(t=>(
-            <div key={t.symbol} style={{ display:"flex", alignItems:"center", gap:12, background:"#161b27", border:"1px solid #1f2937", borderRadius:10, padding:"12px 14px", marginBottom:8 }}>
-              <span style={{ fontSize:18 }}>{t.emoji}</span>
-              <div style={{ flex:1 }}>
-                <div style={{ fontSize:13, fontWeight:800, color:"#e2e8f0", letterSpacing:0.5 }}>{t.symbol}</div>
-                <div style={{ fontSize:9, color:"#4b5563", marginTop:2 }}>{t.name} · {t.sector}</div>
+          {wl.map(t => (
+            <div key={t.symbol} style={{
+              display: "flex", alignItems: "center", gap: 12,
+              background: "#161b27", border: "1px solid #1e293b",
+              borderRadius: 10, padding: "12px 14px", marginBottom: 8,
+            }}>
+              <span style={{ fontSize: 18 }}>{t.emoji}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: "#e2e8f0", letterSpacing: 0.5 }}>{t.symbol}</div>
+                <div style={{ fontSize: 9, color: "#64748b", marginTop: 2 }}>{t.name} · {t.sector}</div>
               </div>
-              {!DEFAULT_WATCHLIST.find(d=>d.symbol===t.symbol) && (
-                <button onClick={()=>removeStock(t.symbol)} style={{ background:"#ef444411", border:"1px solid #ef444433", borderRadius:6, padding:"4px 10px", color:"#ef4444", fontSize:9, fontFamily:"monospace", cursor:"pointer" }}>REMOVE</button>
+              {!DEFAULT_WATCHLIST.find(d => d.symbol === t.symbol) && (
+                <button onClick={() => removeStock(t.symbol)} style={{
+                  background: "#ef444415", border: "1px solid #ef444440",
+                  borderRadius: 6, padding: "4px 10px", color: "#ef4444",
+                  fontSize: 9, fontFamily: "monospace", cursor: "pointer",
+                }}>REMOVE</button>
               )}
             </div>
           ))}
         </div>
       )}
 
-      <div style={{ textAlign:"center", marginTop:32, fontSize:8, color:"#111827", letterSpacing:2 }}>TITAN OS · NOT FINANCIAL ADVICE · EDUCATIONAL ONLY</div>
+      <div style={{ textAlign: "center", marginTop: 32, fontSize: 8, color: "#1e293b", letterSpacing: 2 }}>
+        TITAN OS · NOT FINANCIAL ADVICE · EDUCATIONAL ONLY
+      </div>
     </div>
   );
 }

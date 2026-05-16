@@ -26,10 +26,11 @@ const TODAY = new Date().toLocaleDateString("en-US", {
 });
 
 const TEAM = [
-  { id: "morgan", name: "MORGAN", role: "News Desk",         emoji: "📰", color: "#60a5fa" },
-  { id: "atlas",  name: "ATLAS",  role: "Market Scanner",    emoji: "📡", color: "#34d399" },
-  { id: "nova",   name: "NOVA",   role: "Research Division", emoji: "🔬", color: "#c084fc" },
-  { id: "rex",    name: "REX",    role: "Risk & CEO Brief",  emoji: "⚖️", color: "#fbbf24" },
+  { id: "prices", name: "PULSE",  role: "Live Price Feed",     emoji: "💹", color: "#22d3ee" },
+  { id: "morgan", name: "MORGAN", role: "News Desk",           emoji: "📰", color: "#60a5fa" },
+  { id: "atlas",  name: "ATLAS",  role: "Market Scanner",      emoji: "📡", color: "#34d399" },
+  { id: "nova",   name: "NOVA",   role: "Research Division",   emoji: "🔬", color: "#c084fc" },
+  { id: "rex",    name: "REX",    role: "Risk & CEO Brief",    emoji: "⚖️", color: "#fbbf24" },
 ];
 
 // ── JSON PARSER ───────────────────────────────────────────────────────────────
@@ -53,6 +54,18 @@ function safeJSON(text) {
 }
 
 // ── API ───────────────────────────────────────────────────────────────────────
+async function fetchPrices(symbols) {
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "prices", symbols }),
+    });
+    const d = await r.json();
+    return d.prices || {};
+  } catch { return {}; }
+}
+
 async function ask(system, user) {
   const r = await fetch("/api/chat", {
     method: "POST",
@@ -68,6 +81,17 @@ async function ask(system, user) {
   const d = await r.json();
   if (d.error) throw new Error(d.error.message || JSON.stringify(d.error));
   return (d.content || []).filter(b => b.type === "text").map(b => b.text).join("\n");
+}
+
+function formatPrice(p) {
+  if (!p) return null;
+  return `$${Number(p).toFixed(2)}`;
+}
+
+function buildPriceContext(prices) {
+  return Object.entries(prices)
+    .map(([sym, p]) => `${sym}:$${p.close.toFixed(2)}`)
+    .join(", ");
 }
 
 // ── COLORS ────────────────────────────────────────────────────────────────────
@@ -125,7 +149,7 @@ function Expand({ summary, children, borderColor = "#2d3748" }) {
   );
 }
 
-function TeamStatus({ cur, done }) {
+function TeamStatus({ cur, done, prices }) {
   return (
     <Card style={{ marginBottom: 20 }}>
       <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>YOUR TEAM</div>
@@ -147,11 +171,32 @@ function TeamStatus({ cur, done }) {
               <div style={{ fontSize: 12, fontWeight: 700, color: isDone ? m.color : active ? m.color : "#475569", letterSpacing: 1 }}>{m.name}</div>
               <div style={{ fontSize: 9, color: "#475569", marginTop: 1 }}>{m.role}</div>
             </div>
-            {active && <div style={{ fontSize: 9, color: m.color, animation: "pulse 1.5s infinite" }}>WORKING...</div>}
+            {active && <div style={{ fontSize: 9, color: m.color, animation: "pulse 1.5s infinite" }}>LOADING...</div>}
           </div>
         );
       })}
     </Card>
+  );
+}
+
+function PriceTicker({ prices, watchlist }) {
+  if (!prices || Object.keys(prices).length === 0) return null;
+  return (
+    <div style={{
+      background: "#0d1117", border: "1px solid #1e293b",
+      borderRadius: 10, padding: "10px 14px", marginBottom: 14,
+      overflowX: "auto", whiteSpace: "nowrap",
+    }}>
+      <div style={{ fontSize: 8, color: "#334155", letterSpacing: 2, marginBottom: 8, fontWeight: 700 }}>💹 LIVE PRICES</div>
+      <div style={{ display: "flex", gap: 16 }}>
+        {watchlist.filter(t => prices[t.symbol]).map(t => (
+          <div key={t.symbol} style={{ flexShrink: 0, textAlign: "center" }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8" }}>{t.symbol}</div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: "#22d3ee" }}>${prices[t.symbol]?.close?.toFixed(2)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -162,6 +207,7 @@ export default function TITAN() {
   const [running, setRunning] = useState(false);
   const [cur, setCur]         = useState(null);
   const [done, setDone]       = useState([]);
+  const [prices, setPrices]   = useState({});
   const [news, setNews]       = useState([]);
   const [sigs, setSigs]       = useState([]);
   const [research, setRes]    = useState([]);
@@ -183,47 +229,59 @@ export default function TITAN() {
     try { await window.storage?.set("titan_wl", JSON.stringify(l)); } catch {}
   };
 
-  const complete = done.length === 4;
+  const complete = done.length === 5;
   const symbols  = wl.map(t => t.symbol).join(", ");
 
   const run = useCallback(async () => {
     setRunning(true); setCur(null); setDone([]);
-    setNews([]); setSigs([]); setRes([]); setBrief(null); setErr(null);
+    setPrices({}); setNews([]); setSigs([]); setRes([]); setBrief(null); setErr(null);
 
     try {
+      // ── PULSE — Live Prices ────────────────────────────────────────────────
+      setCur("prices");
+      const livePrices = await fetchPrices(wl.map(t => t.symbol));
+      setPrices(livePrices);
+      const priceCtx = buildPriceContext(livePrices);
+      setDone(d => [...d, "prices"]);
+
       // ── MORGAN — News ──────────────────────────────────────────────────────
       setCur("morgan");
       const mRaw = await ask(
         `You are MORGAN, TITAN's news analyst. Return ONLY a raw JSON object, no markdown, no extra text.
-Schema: {"news":[{"headline":"string","impact":"HIGH|MEDIUM|LOW","bias":"BULL|BEAR|NEUTRAL","detail":"2-3 sentences","affects":["TICKER"],"tradeAngle":"specific trade idea"}]}
-Return 5-6 items. Focus on tickers: ${symbols}`,
-        `Today is ${TODAY}. Analyze current market conditions for TITAN hedge fund. Cover: NVDA earnings May 20, upcoming earnings calendars, Fed policy signals, geopolitical events (Iran/oil, US-China trade), sector rotation, and any major analyst calls. Which tickers from this list are most affected: ${symbols}. Be specific and actionable.`
+Schema: {"news":[{"headline":"string","impact":"HIGH|MEDIUM|LOW","bias":"BULL|BEAR|NEUTRAL","detail":"2-3 sentences","affects":["TICKER"],"tradeAngle":"specific trade idea with real prices"}]}
+Return 5-6 items. These are the CURRENT live prices: ${priceCtx}
+Focus on tickers: ${symbols}`,
+        `Today is ${TODAY}. Current live prices: ${priceCtx}. Analyze market conditions for TITAN hedge fund. Cover: NVDA earnings May 20, upcoming earnings, Fed policy, geopolitical events, sector catalysts. Use the actual current prices provided when suggesting trade angles. Be specific and actionable.`
       );
       const mData = safeJSON(mRaw);
       setNews(mData?.news || []);
       setDone(d => [...d, "morgan"]);
 
       const newsCtx = (mData?.news || []).slice(0, 4)
-        .map(n => `${n.headline} [${n.bias}] affects:${(n.affects || []).join(",")}`)
+        .map(n => `${n.headline} [${n.bias}]`)
         .join(" | ");
 
-      // ── ATLAS — Signals BATCH 1 (first 9 tickers) ─────────────────────────
+      // ── ATLAS — Signals batch 1 ────────────────────────────────────────────
       setCur("atlas");
       const batch1 = wl.slice(0, 9).map(t => t.symbol).join(", ");
       const batch2 = wl.slice(9).map(t => t.symbol).join(", ");
 
-      const sigSchema = `{"signals":[{"symbol":"string","signal":"STRONG BUY|BUY|NEUTRAL|SELL|STRONG SELL","conviction":1-100,"timeframe":"INTRADAY|2-3 DAYS|1-2 WEEKS|3-4 WEEKS","catalyst":"one line reason","play":"e.g. QQQ $490C May 21 or SKIP","reasoning":"2 sentences","emoji":"📊"}]}`;
+      const sigSchema = `{"signals":[{"symbol":"string","signal":"STRONG BUY|BUY|NEUTRAL|SELL|STRONG SELL","conviction":1-100,"timeframe":"INTRADAY|2-3 DAYS|1-2 WEEKS|3-4 WEEKS","catalyst":"one line","play":"REAL strike based on live price e.g. if NVDA=$113 then NVDA $115C May 23 or SKIP","reasoning":"2 sentences","emoji":"📊"}]}`;
 
       const a1Raw = await ask(
-        `You are ATLAS, TITAN's market scanner. Return ONLY a raw JSON object, no markdown. Schema: ${sigSchema}`,
-        `Today is ${TODAY}. Context: ${newsCtx}. Generate signals for ONLY these tickers: ${batch1}. For each: specific options play with real strike+expiry, conviction 1-100, best timeframe for the opportunity. Consider NVDA earnings May 20 as the week's biggest catalyst.`
+        `You are ATLAS, TITAN's market scanner. Return ONLY raw JSON, no markdown. Schema: ${sigSchema}
+CRITICAL: Use ONLY these exact current prices for strikes: ${priceCtx}
+ATM = current price. 1 strike OTM = ~2-5% above current price for calls, below for puts.`,
+        `Today is ${TODAY}. LIVE PRICES: ${priceCtx}. Context: ${newsCtx}. Generate signals for: ${batch1}. Use the EXACT live prices above to calculate realistic strike prices. If NVDA=$113, suggest $115C or $110C not $950C.`
       );
       const a1Data = safeJSON(a1Raw);
       const sigs1 = a1Data?.signals || [];
 
       const a2Raw = await ask(
-        `You are ATLAS, TITAN's market scanner. Return ONLY a raw JSON object, no markdown. Schema: ${sigSchema}`,
-        `Today is ${TODAY}. Context: ${newsCtx}. Generate signals for ONLY these tickers: ${batch2}. For each: specific options play with real strike+expiry, conviction 1-100, best timeframe for the opportunity. Consider NVDA earnings May 20 as the week's biggest catalyst.`
+        `You are ATLAS, TITAN's market scanner. Return ONLY raw JSON, no markdown. Schema: ${sigSchema}
+CRITICAL: Use ONLY these exact current prices for strikes: ${priceCtx}
+ATM = current price. 1 strike OTM = ~2-5% above current price for calls, below for puts.`,
+        `Today is ${TODAY}. LIVE PRICES: ${priceCtx}. Context: ${newsCtx}. Generate signals for: ${batch2}. Use the EXACT live prices above to calculate realistic strike prices.`
       );
       const a2Data = safeJSON(a2Raw);
       const sigs2 = a2Data?.signals || [];
@@ -235,10 +293,10 @@ Return 5-6 items. Focus on tickers: ${symbols}`,
       // ── NOVA — Research ────────────────────────────────────────────────────
       setCur("nova");
       const nRaw = await ask(
-        `You are NOVA, TITAN's research division. Find new opportunities OUTSIDE the watchlist. Return ONLY a raw JSON object, no markdown.
-Schema: {"research":[{"symbol":"string","name":"string","sector":"string","potential":"HIGH|MEDIUM","timeframe":"string","thesis":"one punchy sentence","detail":"3-4 sentences","entry":"price","target":"price","risk":"LOW|MEDIUM|HIGH"}]}
-Return exactly 3 ideas NOT in this list: ${symbols}`,
-        `Today is ${TODAY}. Find 3 compelling stock opportunities not on this list: ${symbols}. Look for: upcoming earnings catalysts in next 2-4 weeks, AI infrastructure plays, semiconductor supply chain, cybersecurity, unusual setups. Give real entry and target prices.`
+        `You are NOVA, TITAN's research division. Return ONLY raw JSON, no markdown.
+Schema: {"research":[{"symbol":"string","name":"string","sector":"string","potential":"HIGH|MEDIUM","timeframe":"string","thesis":"one sentence","detail":"3-4 sentences","entry":"real price","target":"real price","risk":"LOW|MEDIUM|HIGH"}]}
+Return 3 ideas NOT in: ${symbols}`,
+        `Today is ${TODAY}. Known live prices: ${priceCtx}. Find 3 compelling opportunities outside this list: ${symbols}. Give real current price levels for entry and target.`
       );
       const nData = safeJSON(nRaw);
       setRes(nData?.research || []);
@@ -255,9 +313,10 @@ Return exactly 3 ideas NOT in this list: ${symbols}`,
       const topRes  = (nData?.research || []).map(r => `${r.symbol}:${r.thesis}`).join(" | ");
 
       const rRaw = await ask(
-        `You are REX, TITAN's head portfolio manager. Return ONLY a raw JSON object, no markdown.
-Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|MIXED","weeklyTheme":"1-sentence big picture","topPlay":{"symbol":"string","direction":"CALL|PUT|LONG|SHORT|SKIP","strike":"string","expiry":"string","timeframe":"string","entry":"specific timing","target":"% gain","risk":"$150","conviction":1-100,"why":"2-3 sentences referencing actual news"},"alsoWatch":[{"symbol":"string","note":"string"}],"avoid":["ticker — reason"],"rexNote":"1-2 sentence personal risk warning"}`,
-        `Today: ${TODAY}. TOP NEWS: ${topNews}. TOP SIGNALS: ${topSigs}. NOVA: ${topRes}. Build CEO brief for a 19-year-old options trader with $150-200 budget. Pick the single highest-conviction trade — any ticker, any direction, any timeframe. Reference real news in reasoning.`
+        `You are REX, TITAN's head portfolio manager. Return ONLY raw JSON, no markdown.
+Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|MIXED","weeklyTheme":"1-sentence big picture","topPlay":{"symbol":"string","direction":"CALL|PUT|LONG|SHORT|SKIP","strike":"REAL strike price based on live data","expiry":"string","timeframe":"string","entry":"specific timing","target":"% gain","risk":"$150","conviction":1-100,"why":"2-3 sentences"},"alsoWatch":[{"symbol":"string","note":"string"}],"avoid":["ticker — reason"],"rexNote":"1-2 sentence risk warning"}
+CRITICAL: Use live prices for all strikes: ${priceCtx}`,
+        `Today: ${TODAY}. LIVE PRICES: ${priceCtx}. TOP NEWS: ${topNews}. TOP SIGNALS: ${topSigs}. NOVA: ${topRes}. Build CEO brief. Pick single best trade using REAL current prices for strikes. Trader has $150-200 budget.`
       );
       const rData = safeJSON(rRaw);
       setBrief(rData);
@@ -293,8 +352,7 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
     flex: 1, padding: "9px 0",
     background: active ? "#1e2538" : "transparent",
     border: `1px solid ${active ? "#3b4568" : "#1e293b"}`,
-    borderRadius: 8,
-    color: active ? "#93c5fd" : "#64748b",
+    borderRadius: 8, color: active ? "#93c5fd" : "#64748b",
     fontSize: 10, fontFamily: "monospace",
     cursor: "pointer", letterSpacing: 0.5,
     fontWeight: active ? 700 : 400,
@@ -369,7 +427,10 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
       )}
 
       {/* TEAM */}
-      {(running || complete) && <TeamStatus cur={cur} done={done} />}
+      {(running || complete) && <TeamStatus cur={cur} done={done} prices={prices} />}
+
+      {/* LIVE PRICE TICKER */}
+      {Object.keys(prices).length > 0 && <PriceTicker prices={prices} watchlist={wl} />}
 
       {/* ERROR */}
       {err && (
@@ -414,7 +475,6 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
             </div>
           )}
 
-          {/* TOP PLAY */}
           {tp && tp.direction !== "SKIP" && (
             <div style={{
               background: `linear-gradient(135deg,${tpc}12,#161b27)`,
@@ -454,7 +514,6 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
             </Card>
           )}
 
-          {/* ALSO WATCH */}
           {brief?.alsoWatch?.length > 0 && (
             <Card>
               <div style={{ fontSize: 9, letterSpacing: 2, color: "#64748b", marginBottom: 12, fontWeight: 700 }}>👁 ALSO WATCHING</div>
@@ -467,7 +526,6 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
             </Card>
           )}
 
-          {/* REX NOTE */}
           {brief?.rexNote && (
             <Card style={{ background: "#1c1a0f", border: "1px solid #fbbf2440" }}>
               <div style={{ fontSize: 9, letterSpacing: 2, color: "#fbbf24", marginBottom: 8, fontWeight: 700 }}>⚖️ REX SAYS</div>
@@ -475,7 +533,6 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
             </Card>
           )}
 
-          {/* AVOID */}
           {brief?.avoid?.length > 0 && (
             <Card style={{ background: "#1a1215", border: "1px solid #ef444430" }}>
               <div style={{ fontSize: 9, letterSpacing: 2, color: "#ef4444", marginBottom: 8, fontWeight: 700 }}>🚫 AVOID TODAY</div>
@@ -531,7 +588,12 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
                   <span style={{ fontSize: 18 }}>{s.emoji || "📊"}</span>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 13, fontWeight: 800, color: "#f1f5f9", letterSpacing: 0.5 }}>{s.symbol}</span>
+                      <span style={{ fontSize: 13, fontWeight: 800, color: "#f1f5f9" }}>{s.symbol}</span>
+                      {prices[s.symbol] && (
+                        <span style={{ fontSize: 10, color: "#22d3ee", fontWeight: 700 }}>
+                          ${prices[s.symbol].close.toFixed(2)}
+                        </span>
+                      )}
                       <Bdg text={s.signal} color={sigCol(s.signal)} />
                       {s.timeframe && <Bdg text={s.timeframe} color="#6366f1" />}
                     </div>
@@ -566,7 +628,7 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
               <Expand key={i} borderColor="#7c3aed50" summary={
                 <div>
                   <div style={{ marginBottom: 6 }}>
-                    <span style={{ fontSize: 13, fontWeight: 800, color: "#c084fc", letterSpacing: 0.5, marginRight: 8 }}>{r.symbol}</span>
+                    <span style={{ fontSize: 13, fontWeight: 800, color: "#c084fc", marginRight: 8 }}>{r.symbol}</span>
                     <Bdg text={r.sector} color="#7c3aed" />
                     <Bdg text={`${r.potential} POTENTIAL`} color={r.potential === "HIGH" ? "#10b981" : "#f59e0b"} />
                     {r.timeframe && <Bdg text={r.timeframe} color="#6366f1" />}
@@ -622,9 +684,14 @@ Schema: {"headline":"punchy 1-sentence summary","marketMood":"RISK ON|RISK OFF|M
             }}>
               <span style={{ fontSize: 18 }}>{t.emoji}</span>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: "#e2e8f0", letterSpacing: 0.5 }}>{t.symbol}</div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: "#e2e8f0" }}>{t.symbol}</div>
                 <div style={{ fontSize: 9, color: "#64748b", marginTop: 2 }}>{t.name} · {t.sector}</div>
               </div>
+              {prices[t.symbol] && (
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#22d3ee" }}>
+                  ${prices[t.symbol].close.toFixed(2)}
+                </div>
+              )}
               {!DEFAULT_WATCHLIST.find(d => d.symbol === t.symbol) && (
                 <button onClick={() => removeStock(t.symbol)} style={{
                   background: "#ef444415", border: "1px solid #ef444440",

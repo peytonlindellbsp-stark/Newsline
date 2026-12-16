@@ -30,14 +30,26 @@ const STAGES = [
   { id: "risk",     label: "Risk review" },
 ];
 
+const NAV = [
+  { id: "brief",     label: "Brief" },
+  { id: "news",      label: "News" },
+  { id: "signals",   label: "Signals" },
+  { id: "research",  label: "Research" },
+  { id: "chat",      label: "Ask" },
+  { id: "watchlist", label: "Watchlist" },
+];
+
 const TODAY = new Date().toLocaleDateString("en-US", {
   weekday: "long", year: "numeric", month: "long", day: "numeric",
 });
 
 const C = {
-  bg: "#f5f7fb", card: "#ffffff", border: "#e2e8f0", text: "#0f172a",
-  sub: "#475569", mute: "#64748b", brand: "#1d4ed8", brandSoft: "#eff6ff",
-  up: "#047857", down: "#b91c1c", warn: "#b45309", neutral: "#64748b",
+  navy: "#0f2747", navy2: "#173560", navyText: "#a9bad4",
+  bg: "#eef2f8", card: "#ffffff", border: "#e2e8f0",
+  text: "#0f172a", sub: "#475569", mute: "#64748b",
+  brand: "#1d4ed8", brandSoft: "#eff6ff",
+  amber: "#f59e0b", amberDark: "#d97706",
+  up: "#059669", down: "#dc2626", warn: "#b45309", neutral: "#94a3b8",
 };
 const FONT = "Inter, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
@@ -98,7 +110,6 @@ async function fetchPrices(symbols) {
 
 const ask = (system, user) =>
   callApi({ max_tokens: 2000, system, messages: [{ role: "user", content: user }] });
-
 const askChat = (system, messages) =>
   callApi({ max_tokens: 1000, system, messages });
 
@@ -118,13 +129,30 @@ const dirColor = d => {
   return u === "CALL" || u === "LONG" ? C.up : u === "PUT" || u === "SHORT" ? C.down : C.neutral;
 };
 
+// ── ICONS ─────────────────────────────────────────────────────────────────────
+const ICONS = {
+  brief: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+  news: <><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M8 9h5M8 13h5"/></>,
+  signals: <polyline points="3 12 7 12 10 5 14 19 17 12 21 12"/>,
+  research: <><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></>,
+  chat: <path d="M4 5h16v11H9l-5 4z"/>,
+  watchlist: <><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></>,
+  gear: <><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></>,
+};
+function Icon({ name, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>
+  );
+}
+
 // ── UI PRIMITIVES ─────────────────────────────────────────────────────────────
 function Badge({ text, color = C.neutral }) {
   if (!text) return null;
   return (
     <span style={{
-      fontSize: 11, padding: "2px 8px", borderRadius: 999, fontWeight: 600,
-      background: color + "14", color, border: `1px solid ${color}33`,
+      fontSize: 11, padding: "2px 9px", borderRadius: 999, fontWeight: 600,
+      background: color + "16", color, border: `1px solid ${color}33`,
       display: "inline-block", marginRight: 6, marginBottom: 4,
     }}>{text}</span>
   );
@@ -133,21 +161,26 @@ function Badge({ text, color = C.neutral }) {
 function Card({ children, style = {} }) {
   return (
     <div style={{
-      background: C.card, border: `1px solid ${C.border}`, borderRadius: 12,
-      padding: 16, marginBottom: 12, boxShadow: "0 1px 2px rgba(15,23,42,0.04)", ...style,
+      background: C.card, borderRadius: 14, padding: 18, marginBottom: 14,
+      boxShadow: "0 1px 3px rgba(15,39,71,0.07), 0 8px 24px rgba(15,39,71,0.04)", ...style,
     }}>{children}</div>
   );
 }
 
-function SectionLabel({ children }) {
-  return <div style={{ fontSize: 12, fontWeight: 600, color: C.mute, marginBottom: 10, letterSpacing: 0.3 }}>{children}</div>;
+function SectionLabel({ children, right }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{children}</div>
+      {right}
+    </div>
+  );
 }
 
 function Expand({ summary, children }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <div onClick={() => setOpen(o => !o)} style={{ cursor: "pointer", position: "relative", paddingRight: 20 }}>
+    <Card style={{ padding: 16 }}>
+      <div onClick={() => setOpen(o => !o)} style={{ cursor: "pointer", position: "relative", paddingRight: 22 }}>
         {summary}
         <span style={{ position: "absolute", right: 0, top: 2, color: C.mute, fontSize: 11 }}>{open ? "▲" : "▼"}</span>
       </div>
@@ -158,31 +191,89 @@ function Expand({ summary, children }) {
 
 function StatBox({ label, value }) {
   return (
-    <div style={{ flex: 1, background: C.bg, borderRadius: 8, padding: "10px 8px", textAlign: "center", minWidth: 0 }}>
+    <div style={{ flex: 1, minWidth: 90, background: C.bg, borderRadius: 10, padding: "10px 8px", textAlign: "center" }}>
       <div style={{ fontSize: 11, color: C.mute, marginBottom: 4 }}>{label}</div>
       <div style={{ fontSize: 12, color: C.text, fontWeight: 600, lineHeight: 1.5 }}>{value}</div>
     </div>
   );
 }
 
+function KpiTile({ label, value, sub, filled, color }) {
+  return (
+    <div style={{
+      flex: 1, minWidth: 140, borderRadius: 14, padding: "16px 18px",
+      background: filled ? `linear-gradient(135deg, ${C.navy}, ${C.navy2})` : C.card,
+      color: filled ? "#fff" : C.text,
+      boxShadow: "0 1px 3px rgba(15,39,71,0.07), 0 8px 24px rgba(15,39,71,0.04)",
+    }}>
+      <div style={{ fontSize: 12, fontWeight: 500, color: filled ? C.navyText : C.mute, marginBottom: 8 }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: -0.5, color: filled ? "#fff" : color || C.text, lineHeight: 1.1 }}>{value}</div>
+      {sub && <div style={{ fontSize: 12, marginTop: 6, color: filled ? C.navyText : C.mute }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Donut({ parts, size = 150, stroke = 20, center, centerSub }) {
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
+  const r = (size - stroke) / 2, circ = 2 * Math.PI * r;
+  let offset = 0;
+  return (
+    <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={C.bg} strokeWidth={stroke} />
+        {parts.filter(p => p.value > 0).map((p, i) => {
+          const len = (p.value / total) * circ;
+          const el = (
+            <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={p.color} strokeWidth={stroke}
+              strokeDasharray={`${len} ${circ - len}`} strokeDashoffset={-offset} strokeLinecap="butt" />
+          );
+          offset += len;
+          return el;
+        })}
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ fontSize: 26, fontWeight: 800, color: C.text }}>{center}</div>
+        <div style={{ fontSize: 11, color: C.mute }}>{centerSub}</div>
+      </div>
+    </div>
+  );
+}
+
+function ConvictionBars({ sigs }) {
+  const rows = [...sigs].sort((a, b) => (b.conviction || 0) - (a.conviction || 0)).slice(0, 8);
+  return (
+    <div>
+      {rows.map((s, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 9 }}>
+          <div style={{ width: 52, fontSize: 12, fontWeight: 700, color: C.text }}>{s.symbol}</div>
+          <div style={{ flex: 1, height: 10, background: C.bg, borderRadius: 999, overflow: "hidden" }}>
+            <div style={{ width: `${Math.min(100, s.conviction || 0)}%`, height: "100%", borderRadius: 999,
+              background: signalColor(s.signal), transition: "width .6s ease" }} />
+          </div>
+          <div style={{ width: 40, textAlign: "right", fontSize: 12, fontWeight: 700, fontFamily: MONO, color: C.sub }}>{s.conviction}%</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Pipeline({ current, done }) {
   return (
-    <Card>
-      <SectionLabel>Pipeline</SectionLabel>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+    <Card style={{ padding: "14px 18px" }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: C.mute, marginRight: 4 }}>PIPELINE</span>
         {STAGES.map((s, i) => {
           const isDone = done.includes(s.id), active = current === s.id;
-          const color = isDone ? C.up : active ? C.brand : C.mute;
+          const color = isDone ? C.up : active ? C.amberDark : C.mute;
           return (
             <div key={s.id} style={{
-              display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 999,
+              display: "flex", alignItems: "center", gap: 6, padding: "5px 12px", borderRadius: 999,
               border: `1px solid ${isDone || active ? color + "55" : C.border}`,
-              background: isDone ? C.up + "10" : active ? C.brandSoft : "transparent",
+              background: isDone ? C.up + "12" : active ? C.amber + "18" : "transparent",
               color, fontSize: 12, fontWeight: 600, opacity: isDone || active ? 1 : 0.6,
             }}>
-              <span>{isDone ? "✓" : i + 1}</span>
-              <span>{s.label}</span>
-              {active && <span style={{ animation: "pulse 1.4s infinite" }}>…</span>}
+              <span>{isDone ? "✓" : i + 1}</span><span>{s.label}</span>
+              {active && <span style={{ animation: "pulse 1.2s infinite" }}>…</span>}
             </div>
           );
         })}
@@ -195,21 +286,34 @@ function PriceStrip({ prices, watchlist }) {
   const items = watchlist.filter(t => prices[t.symbol]);
   if (items.length === 0) return null;
   return (
-    <Card style={{ padding: "12px 16px" }}>
-      <SectionLabel>Prior close</SectionLabel>
-      <div style={{ display: "flex", gap: 22, overflowX: "auto" }}>
-        {items.map(t => (
-          <div key={t.symbol} style={{ flexShrink: 0 }}>
-            <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>{t.symbol}</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: C.text, fontFamily: MONO }}>
-              ${prices[t.symbol].close.toFixed(2)}
+    <Card>
+      <SectionLabel right={<span style={{ fontSize: 11, color: C.mute }}>Prior session</span>}>Prices</SectionLabel>
+      <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 4 }}>
+        {items.map(t => {
+          const p = prices[t.symbol];
+          const chg = p.open ? ((p.close - p.open) / p.open) * 100 : 0;
+          const col = chg >= 0 ? C.up : C.down;
+          return (
+            <div key={t.symbol} style={{ flexShrink: 0, background: C.bg, borderRadius: 10, padding: "10px 14px", minWidth: 96 }}>
+              <div style={{ fontSize: 11, color: C.mute, fontWeight: 700 }}>{t.symbol}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, fontFamily: MONO, marginTop: 2 }}>${p.close.toFixed(2)}</div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: col, marginTop: 2 }}>{chg >= 0 ? "▲" : "▼"} {Math.abs(chg).toFixed(2)}%</div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </Card>
   );
 }
+
+const inputStyle = {
+  width: "100%", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8,
+  padding: "10px 12px", color: C.text, fontSize: 14, fontFamily: FONT, marginBottom: 8,
+};
+const primaryButton = {
+  width: "100%", padding: "11px 0", background: C.brand, border: "none", borderRadius: 10,
+  color: "#fff", fontSize: 14, fontFamily: FONT, fontWeight: 600, cursor: "pointer",
+};
 
 // ── SETTINGS ──────────────────────────────────────────────────────────────────
 function SettingsPanel({ account, riskPct, onSave }) {
@@ -223,7 +327,7 @@ function SettingsPanel({ account, riskPct, onSave }) {
       <input type="number" value={acct} onChange={e => setAcct(Number(e.target.value))} style={inputStyle} />
       <div style={{ display: "flex", justifyContent: "space-between", margin: "8px 0 6px" }}>
         <span style={{ fontSize: 12, color: C.sub }}>Risk per trade</span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>{risk}% · ${riskAmt.toLocaleString()}</span>
+        <span style={{ fontSize: 12, fontWeight: 600 }}>{risk}% · ${riskAmt.toLocaleString()}</span>
       </div>
       <input type="range" min="1" max="10" value={risk} onChange={e => setRisk(Number(e.target.value))}
         style={{ width: "100%", accentColor: C.brand, marginBottom: 14 }} />
@@ -247,7 +351,6 @@ function AskPanel({ prices, brief, sigs, news }) {
     if (!input.trim() || loading) return;
     const text = input.trim();
     setInput("");
-
     const tp = brief?.topPlay;
     const system = `You are Newsline's market analyst assistant. Today is ${TODAY}.
 Prior-close prices: ${priceContext(prices)}.
@@ -255,7 +358,6 @@ Top setup: ${tp ? `${tp.symbol} ${tp.direction} ${tp.strike}` : "none yet"}. Moo
 Top signals: ${sigs.filter(s => s.conviction > 60).slice(0, 5).map(s => `${s.symbol}:${s.signal}(${s.conviction}%)`).join(", ") || "none"}.
 Latest headlines: ${news.slice(0, 3).map(n => n.headline).join(" | ") || "none"}.
 Be direct, specific and concise. State your assumptions and uncertainty plainly. This is educational analysis, not financial advice.`;
-
     const next = [...messages, { role: "user", content: text }];
     setMessages(next);
     setLoading(true);
@@ -269,38 +371,28 @@ Be direct, specific and concise. State your assumptions and uncertainty plainly.
   };
 
   return (
-    <div>
+    <Card>
       <SectionLabel>Ask the analyst</SectionLabel>
-      <div style={{ maxHeight: 480, overflowY: "auto", marginBottom: 12 }}>
+      <div style={{ maxHeight: 460, overflowY: "auto", marginBottom: 12 }}>
         {messages.map((m, i) => (
           <div key={i} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start", marginBottom: 10 }}>
             <div style={{
-              maxWidth: "82%", padding: "10px 14px", borderRadius: 12, fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap",
-              background: m.role === "user" ? C.brand : C.card, color: m.role === "user" ? "#fff" : C.text,
-              border: m.role === "user" ? "none" : `1px solid ${C.border}`,
+              maxWidth: "82%", padding: "10px 14px", borderRadius: 14, fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap",
+              background: m.role === "user" ? C.navy : C.bg, color: m.role === "user" ? "#fff" : C.text,
             }}>{m.content}</div>
           </div>
         ))}
-        {loading && <div style={{ fontSize: 12, color: C.mute, animation: "pulse 1.4s infinite" }}>Analyzing…</div>}
+        {loading && <div style={{ fontSize: 12, color: C.mute, animation: "pulse 1.2s infinite" }}>Analyzing…</div>}
         <div ref={bottomRef} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && send()}
           placeholder="Ask a question…" style={{ ...inputStyle, marginBottom: 0, flex: 1 }} />
-        <button onClick={send} disabled={loading} style={{ ...primaryButton, width: "auto", padding: "0 20px" }}>Send</button>
+        <button onClick={send} disabled={loading} style={{ ...primaryButton, width: "auto", padding: "0 22px", background: C.amber, color: C.navy }}>Send</button>
       </div>
-    </div>
+    </Card>
   );
 }
-
-const inputStyle = {
-  width: "100%", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8,
-  padding: "10px 12px", color: C.text, fontSize: 14, fontFamily: FONT, marginBottom: 8,
-};
-const primaryButton = {
-  width: "100%", padding: "11px 0", background: C.brand, border: "none", borderRadius: 8,
-  color: "#fff", fontSize: 14, fontFamily: FONT, fontWeight: 600, cursor: "pointer",
-};
 
 // ── MAIN ──────────────────────────────────────────────────────────────────────
 export default function Newsline() {
@@ -330,7 +422,6 @@ export default function Newsline() {
     setRunning(true); setCurrent(null); setDone([]);
     setPrices({}); setNews([]); setSigs([]); setResearch([]); setBrief(null); setErr(null);
     const mark = id => setDone(d => [...d, id]);
-
     try {
       // 1. Prices
       setCurrent("prices");
@@ -352,7 +443,7 @@ Return 5-6 items. Do not invent specific events you are not confident occurred; 
       mark("news");
       const newsCtx = (nData?.news || []).slice(0, 4).map(n => `${n.headline}[${n.bias}]`).join(" | ");
 
-      // 3. Signals (two batches)
+      // 3. Signals
       setCurrent("signals");
       const schema = `{"signals":[{"symbol":"string","signal":"STRONG BUY|BUY|NEUTRAL|SELL|STRONG SELL","conviction":1-100,"timeframe":"INTRADAY|2-3 DAYS|1-2 WEEKS|3-4 WEEKS","catalyst":"one line","play":"specific strike and expiry based on live prices, or SKIP","reasoning":"2 sentences"}]}`;
       const sigSystem = `You are a market scanner. Return ONLY raw JSON. Schema: ${schema}
@@ -375,7 +466,7 @@ Provide 3 ideas NOT in: ${symbols}`,
       setResearch(safeJSON(rRaw)?.research || []);
       mark("research");
 
-      // 5. Risk review / brief
+      // 5. Risk review
       setCurrent("risk");
       const topSigs = [...allSigs].sort((a, b) => (b.conviction || 0) - (a.conviction || 0)).slice(0, 5)
         .map(s => `${s.symbol}:${s.signal}(${s.conviction}%) ${s.play} [${s.timeframe}]`).join(" | ");
@@ -413,118 +504,178 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
   const tpc = tp ? dirColor(tp.direction) : C.neutral;
   const bull = sigs.filter(s => s.signal?.toUpperCase().includes("BUY")).length;
   const bear = sigs.filter(s => s.signal?.toUpperCase().includes("SELL")).length;
-  const moodColor = brief?.marketMood === "RISK ON" ? C.up : brief?.marketMood === "RISK OFF" ? C.down : C.neutral;
+  const flat = Math.max(0, sigs.length - bull - bear);
+  const topSig = [...sigs].sort((a, b) => (b.conviction || 0) - (a.conviction || 0))[0];
+  const moodColor = brief?.marketMood === "RISK ON" ? C.up : brief?.marketMood === "RISK OFF" ? C.down : C.amberDark;
 
-  const tabs = [
-    { id: "brief", l: "Brief" }, { id: "news", l: "News" }, { id: "signals", l: "Signals" },
-    { id: "research", l: "Research" }, { id: "chat", l: "Ask" }, { id: "watchlist", l: "Watchlist" },
-  ];
-  const empty = <Card><div style={{ color: C.mute, fontSize: 13, textAlign: "center", padding: 20 }}>Run a briefing to populate this view.</div></Card>;
+  const empty = (
+    <Card>
+      <div style={{ color: C.mute, fontSize: 13, textAlign: "center", padding: 28 }}>
+        Run a briefing to populate this view.
+      </div>
+    </Card>
+  );
 
   return (
-    <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: FONT, padding: "24px 16px 80px" }}>
+    <div className="nl-shell">
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
+        body{background:${C.bg}}
         @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
         @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
         input{outline:none} input:focus{border-color:${C.brand}!important}
         button{font-family:inherit} button:active{transform:scale(.98)}
-        ::-webkit-scrollbar{height:4px;width:4px}::-webkit-scrollbar-thumb{background:${C.border};border-radius:2px}
+        ::-webkit-scrollbar{height:5px;width:5px}::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}
+        .nl-shell{display:flex;min-height:100vh;background:${C.bg};color:${C.text};font-family:${FONT}}
+        .nl-side{width:232px;flex-shrink:0;background:linear-gradient(180deg,${C.navy},#0b1d38);color:#fff;padding:22px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+        .nl-nav{display:flex;flex-direction:column;gap:4px;margin-top:26px;flex:1}
+        .nl-navbtn{display:flex;align-items:center;gap:12px;padding:11px 14px;border:none;border-radius:10px;background:transparent;color:${C.navyText};font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s,color .15s}
+        .nl-navbtn:hover{background:rgba(255,255,255,.07);color:#fff}
+        .nl-navbtn.active{background:rgba(245,158,11,.16);color:#fff;box-shadow:inset 3px 0 0 ${C.amber}}
+        .nl-main{flex:1;min-width:0;padding:26px 28px 80px;max-width:1100px}
+        .nl-grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:14px}
+        .nl-kpis{display:flex;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+        .nl-runbtn{width:100%;padding:12px 0;border:none;border-radius:10px;background:${C.amber};color:${C.navy};font-size:14px;font-weight:700;cursor:pointer;transition:background .15s}
+        .nl-runbtn:hover{background:#fbbf24}
+        @media (max-width:860px){
+          .nl-shell{flex-direction:column}
+          .nl-side{width:100%;height:auto;position:static;padding:14px}
+          .nl-nav{flex-direction:row;overflow-x:auto;margin-top:12px;flex:none}
+          .nl-navbtn{white-space:nowrap;padding:9px 12px}
+          .nl-main{padding:18px 14px 60px}
+          .nl-grid2{grid-template-columns:1fr}
+          .nl-sidefoot{display:none}
+        }
       `}</style>
 
-      <div style={{ maxWidth: 920, margin: "0 auto" }}>
-        {/* HEADER */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
-          <div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: C.text, letterSpacing: -0.5 }}>
-              News<span style={{ color: C.brand }}>line</span>
-            </div>
-            <div style={{ fontSize: 13, color: C.sub, marginTop: 2 }}>AI market brief: prices, news, signals and risk review</div>
-            <div style={{ fontSize: 12, color: C.mute, marginTop: 2 }}>{TODAY}</div>
+      {/* SIDEBAR */}
+      <aside className="nl-side">
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 6px" }}>
+          <div style={{ width: 32, height: 32, borderRadius: 9, background: C.amber, color: C.navy, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 17 }}>N</div>
+          <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.4 }}>Newsline</div>
+        </div>
+        <nav className="nl-nav">
+          {NAV.map(n => (
+            <button key={n.id} className={`nl-navbtn${tab === n.id ? " active" : ""}`} onClick={() => setTab(n.id)}>
+              <Icon name={n.id} /> {n.label}
+            </button>
+          ))}
+        </nav>
+        <div className="nl-sidefoot">
+          <button className="nl-runbtn" onClick={run} disabled={running} style={{ opacity: running ? 0.6 : 1 }}>
+            {running ? "Running…" : complete ? "Refresh briefing" : "Run briefing"}
+          </button>
+          <button onClick={() => setShowSettings(o => !o)} className="nl-navbtn" style={{ marginTop: 10, width: "100%" }}>
+            <Icon name="gear" /> Settings
+          </button>
+          <div style={{ fontSize: 11, color: "#6f84a6", lineHeight: 1.6, padding: "10px 6px 0" }}>
+            AI-generated analysis. Not financial advice.
           </div>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
+        </div>
+      </aside>
+
+      {/* MAIN */}
+      <main className="nl-main">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 18, gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.5 }}>
+              {NAV.find(n => n.id === tab)?.label === "Ask" ? "Ask the analyst" : NAV.find(n => n.id === tab)?.label}
+            </div>
+            <div style={{ fontSize: 13, color: C.mute, marginTop: 2 }}>{TODAY} · AI market brief</div>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {complete && brief?.marketMood && <Badge text={brief.marketMood} color={moodColor} />}
-            {complete && (
-              <div style={{ fontSize: 12, fontWeight: 600 }}>
-                <span style={{ color: C.up, marginRight: 10 }}>▲ {bull} bullish</span>
-                <span style={{ color: C.down }}>▼ {bear} bearish</span>
-              </div>
-            )}
-            <button onClick={() => setShowSettings(o => !o)} style={{
-              background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 12px",
-              color: C.sub, fontSize: 12, fontWeight: 600, cursor: "pointer",
-            }}>Settings</button>
+            <button className="nl-runbtn nl-mobilerun" onClick={run} disabled={running}
+              style={{ width: "auto", padding: "9px 18px", opacity: running ? 0.6 : 1, display: "block" }}>
+              {running ? "Running…" : complete ? "Refresh" : "Run briefing"}
+            </button>
           </div>
         </div>
 
         {showSettings && <SettingsPanel account={account} riskPct={riskPct} onSave={saveSettings} />}
-
-        {!running && (
-          <button onClick={run} style={{ ...primaryButton, padding: "14px 0", marginBottom: 16, fontSize: 15 }}>
-            {complete ? "Refresh briefing" : "Run briefing"}
-          </button>
-        )}
-
         {(running || complete) && <Pipeline current={current} done={done} />}
-        <PriceStrip prices={prices} watchlist={wl} />
 
         {err && (
-          <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: 14, marginBottom: 14, fontSize: 13, color: C.down, lineHeight: 1.6 }}>
+          <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 12, padding: 14, marginBottom: 14, fontSize: 13, color: C.down, lineHeight: 1.6 }}>
             The briefing could not be completed: {err}. Please try again in a moment.
           </div>
         )}
 
-        {/* TABS */}
-        <div style={{ display: "flex", gap: 6, marginBottom: 16, overflowX: "auto" }}>
-          {tabs.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)} style={{
-              flex: 1, minWidth: 80, padding: "10px 0", borderRadius: 8, cursor: "pointer",
-              border: `1px solid ${tab === t.id ? C.brand : C.border}`,
-              background: tab === t.id ? C.brandSoft : "#fff",
-              color: tab === t.id ? C.brand : C.sub, fontSize: 13, fontWeight: tab === t.id ? 700 : 500,
-            }}>{t.l}</button>
-          ))}
-        </div>
+        {/* KPI ROW */}
+        {complete && tab === "brief" && (
+          <div className="nl-kpis" style={{ animation: "fadeUp .3s ease" }}>
+            <KpiTile filled label="Market mood" value={brief?.marketMood || "MIXED"} sub={brief?.weeklyTheme ? "Theme: " + brief.weeklyTheme.slice(0, 40) : undefined} />
+            <KpiTile label="Bullish signals" value={bull} sub={`of ${sigs.length} scanned`} color={C.up} />
+            <KpiTile label="Bearish signals" value={bear} sub={`${flat} neutral`} color={C.down} />
+            <KpiTile label="Highest conviction" value={topSig ? `${topSig.conviction}%` : "—"} sub={topSig ? `${topSig.symbol} · ${topSig.signal}` : ""} color={C.amberDark} />
+          </div>
+        )}
 
         {/* BRIEF */}
         {tab === "brief" && (complete ? (
           <div style={{ animation: "fadeUp .3s ease" }}>
-            {brief?.headline && <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.5, borderLeft: `3px solid ${C.brand}`, paddingLeft: 14, marginBottom: 8 }}>{brief.headline}</div>}
-            {brief?.weeklyTheme && <div style={{ fontSize: 13, color: C.sub, paddingLeft: 17, marginBottom: 18 }}>Theme: {brief.weeklyTheme}</div>}
+            {brief?.headline && (
+              <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.5, borderLeft: `4px solid ${C.amber}`, paddingLeft: 14, marginBottom: 16 }}>
+                {brief.headline}
+              </div>
+            )}
 
-            {tp && tp.direction !== "SKIP" && (
-              <Card style={{ borderTop: `3px solid ${tpc}`, padding: 20 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: C.mute, marginBottom: 6 }}>Top setup · illustrative</div>
-                    <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: -0.5 }}>{tp.symbol}</div>
-                    <div style={{ fontSize: 14, color: tpc, fontWeight: 600, marginTop: 4 }}>
-                      {tp.direction} · {tp.strike} · {tp.expiry}
+            <div className="nl-grid2">
+              {tp && tp.direction !== "SKIP" ? (
+                <Card style={{ borderTop: `4px solid ${tpc}` }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: C.mute, marginBottom: 6 }}>Top setup · illustrative</div>
+                      <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.5, lineHeight: 1 }}>{tp.symbol}</div>
+                      <div style={{ fontSize: 14, color: tpc, fontWeight: 600, marginTop: 6 }}>{tp.direction} · {tp.strike} · {tp.expiry}</div>
+                      {tp.timeframe && <div style={{ fontSize: 12, color: C.mute, marginTop: 4 }}>{tp.timeframe}</div>}
                     </div>
-                    {tp.timeframe && <div style={{ fontSize: 12, color: C.mute, marginTop: 4 }}>{tp.timeframe}</div>}
+                    <div style={{ textAlign: "right" }}>
+                      <div style={{ fontSize: 12, color: C.mute }}>Model confidence</div>
+                      <div style={{ fontSize: 34, fontWeight: 800, color: tpc, lineHeight: 1.1 }}>{tp.conviction}%</div>
+                    </div>
                   </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontSize: 12, color: C.mute }}>Model confidence</div>
-                    <div style={{ fontSize: 32, fontWeight: 800, color: tpc }}>{tp.conviction}%</div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+                    {[["Entry", tp.entry], ["Target", tp.target], ["Max risk", tp.risk], ["Contracts", tp.contracts]]
+                      .filter(([, v]) => v).map(([l, v]) => <StatBox key={l} label={l} value={v} />)}
                   </div>
-                </div>
-                <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-                  {[["Entry", tp.entry], ["Target", tp.target], ["Max risk", tp.risk], ["Contracts", tp.contracts]]
-                    .filter(([, v]) => v).map(([l, v]) => <StatBox key={l} label={l} value={v} />)}
-                </div>
-                <div style={{ fontSize: 14, color: C.sub, lineHeight: 1.8 }}>{tp.why}</div>
-                <div style={{ fontSize: 11, color: C.mute, marginTop: 12 }}>
-                  Model-generated. Premiums and levels are estimates, not quotes. Not financial advice.
-                </div>
-              </Card>
-            )}
+                  <div style={{ fontSize: 14, color: C.sub, lineHeight: 1.8 }}>{tp.why}</div>
+                  <div style={{ fontSize: 11, color: C.mute, marginTop: 12 }}>
+                    Model-generated. Premiums and levels are estimates, not quotes. Not financial advice.
+                  </div>
+                </Card>
+              ) : (
+                <Card style={{ textAlign: "center", padding: 28 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700 }}>No trade today</div>
+                  <div style={{ fontSize: 13, color: C.sub, marginTop: 8, lineHeight: 1.7 }}>{tp?.why}</div>
+                </Card>
+              )}
 
-            {tp?.direction === "SKIP" && (
-              <Card style={{ textAlign: "center", padding: 24 }}>
-                <div style={{ fontSize: 15, fontWeight: 700 }}>No trade today</div>
-                <div style={{ fontSize: 13, color: C.sub, marginTop: 8, lineHeight: 1.7 }}>{tp.why}</div>
+              <Card>
+                <SectionLabel>Signal breakdown</SectionLabel>
+                <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", justifyContent: "center" }}>
+                  <Donut size={140} stroke={20} center={sigs.length} centerSub="signals"
+                    parts={[{ value: bull, color: C.up }, { value: bear, color: C.down }, { value: flat, color: "#cbd5e1" }]} />
+                  <div style={{ fontSize: 13 }}>
+                    {[["Bullish", bull, C.up], ["Bearish", bear, C.down], ["Neutral", flat, "#cbd5e1"]].map(([l, v, c]) => (
+                      <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: 3, background: c }} />
+                        <span style={{ color: C.sub, minWidth: 58 }}>{l}</span>
+                        <span style={{ fontWeight: 700 }}>{v}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </Card>
-            )}
+            </div>
+
+            <Card>
+              <SectionLabel right={<span style={{ fontSize: 11, color: C.mute }}>Top 8 by conviction</span>}>Conviction by symbol</SectionLabel>
+              {sigs.length ? <ConvictionBars sigs={sigs} /> : <div style={{ color: C.mute, fontSize: 13 }}>No signals returned.</div>}
+            </Card>
+
+            <PriceStrip prices={prices} watchlist={wl} />
 
             {brief?.alsoWatch?.length > 0 && (
               <Card>
@@ -539,25 +690,34 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
             )}
 
             {brief?.riskNote && (
-              <Card style={{ background: "#fffbeb", border: "1px solid #fde68a" }}>
+              <Card style={{ background: "#fffbeb", boxShadow: "none", border: "1px solid #fde68a" }}>
                 <SectionLabel>Risk note</SectionLabel>
                 <div style={{ fontSize: 13, color: "#92400e", lineHeight: 1.8 }}>{brief.riskNote}</div>
               </Card>
             )}
 
             {brief?.avoid?.length > 0 && (
-              <Card style={{ background: "#fef2f2", border: "1px solid #fecaca" }}>
+              <Card style={{ background: "#fef2f2", boxShadow: "none", border: "1px solid #fecaca" }}>
                 <SectionLabel>Avoid today</SectionLabel>
                 {brief.avoid.map((a, i) => <div key={i} style={{ fontSize: 13, color: C.down, marginBottom: 6, lineHeight: 1.6 }}>• {a}</div>)}
               </Card>
             )}
           </div>
-        ) : empty)}
+        ) : (
+          <Card style={{ textAlign: "center", padding: 44, background: `linear-gradient(135deg, ${C.navy}, ${C.navy2})`, color: "#fff" }}>
+            <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 8 }}>Your daily market brief</div>
+            <div style={{ fontSize: 14, color: C.navyText, maxWidth: 480, margin: "0 auto 22px", lineHeight: 1.7 }}>
+              Pulls the latest prices, summarizes the news, scores every symbol on your watchlist, and runs a final risk review.
+            </div>
+            <button className="nl-runbtn" onClick={run} disabled={running} style={{ width: "auto", padding: "12px 32px", opacity: running ? 0.6 : 1 }}>
+              {running ? "Running…" : "Run briefing"}
+            </button>
+          </Card>
+        ))}
 
         {/* NEWS */}
         {tab === "news" && (complete ? (
           <div style={{ animation: "fadeUp .3s ease" }}>
-            <SectionLabel>Market news · tap to expand</SectionLabel>
             {news.length === 0 ? empty : news.map((item, i) => (
               <Expand key={i} summary={
                 <div>
@@ -571,9 +731,9 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
               }>
                 <div style={{ fontSize: 13, color: C.sub, lineHeight: 1.8, marginBottom: 10 }}>{item.detail}</div>
                 {item.tradeAngle && (
-                  <div style={{ background: biasColor(item.bias) + "10", border: `1px solid ${biasColor(item.bias)}30`, borderRadius: 8, padding: "10px 12px" }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: biasColor(item.bias), marginBottom: 4 }}>Trade angle</div>
-                    <div style={{ fontSize: 13, color: C.text }}>{item.tradeAngle}</div>
+                  <div style={{ background: biasColor(item.bias) + "10", border: `1px solid ${biasColor(item.bias)}30`, borderRadius: 10, padding: "10px 12px" }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: biasColor(item.bias), marginBottom: 4 }}>Trade angle</div>
+                    <div style={{ fontSize: 13 }}>{item.tradeAngle}</div>
                   </div>
                 )}
               </Expand>
@@ -584,7 +744,6 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
         {/* SIGNALS */}
         {tab === "signals" && (complete ? (
           <div style={{ animation: "fadeUp .3s ease" }}>
-            <SectionLabel>Signals · sorted by conviction · tap to expand</SectionLabel>
             {sigs.length === 0 ? empty : [...sigs].sort((a, b) => (b.conviction || 0) - (a.conviction || 0)).map((s, i) => (
               <Expand key={i} summary={
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -597,15 +756,15 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
                     </div>
                     <div style={{ fontSize: 12, color: C.sub }}>{s.catalyst}</div>
                   </div>
-                  <div style={{ textAlign: "right", flexShrink: 0, marginRight: 8 }}>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: signalColor(s.signal) }}>{s.conviction}%</div>
+                  <div style={{ textAlign: "right", flexShrink: 0, marginRight: 10 }}>
+                    <div style={{ fontSize: 22, fontWeight: 800, color: signalColor(s.signal) }}>{s.conviction}%</div>
                     <div style={{ fontSize: 11, color: C.mute }}>conviction</div>
                   </div>
                 </div>
               }>
                 {s.play && s.play !== "SKIP" && (
-                  <div style={{ background: signalColor(s.signal) + "10", border: `1px solid ${signalColor(s.signal)}30`, borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: signalColor(s.signal), marginBottom: 4 }}>Setup</div>
+                  <div style={{ background: signalColor(s.signal) + "10", border: `1px solid ${signalColor(s.signal)}30`, borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: signalColor(s.signal), marginBottom: 4 }}>Setup</div>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>{s.play}</div>
                   </div>
                 )}
@@ -618,7 +777,6 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
         {/* RESEARCH */}
         {tab === "research" && (complete ? (
           <div style={{ animation: "fadeUp .3s ease" }}>
-            <SectionLabel>Research · ideas outside your watchlist</SectionLabel>
             {research.length === 0 ? empty : research.map((r, i) => (
               <Expand key={i} summary={
                 <div>
@@ -626,7 +784,7 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
                     <span style={{ fontSize: 15, fontWeight: 700, marginRight: 8 }}>{r.symbol}</span>
                     <Badge text={r.sector} color={C.brand} />
                     <Badge text={`${r.potential} potential`} color={r.potential === "HIGH" ? C.up : C.warn} />
-                    {r.timeframe && <Badge text={r.timeframe} color={C.neutral} />}
+                    {r.timeframe && <Badge text={r.timeframe} color={C.mute} />}
                   </div>
                   <div style={{ fontSize: 13, color: C.sub, lineHeight: 1.6 }}>{r.thesis}</div>
                 </div>
@@ -652,8 +810,8 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
         {tab === "watchlist" && (
           <div style={{ animation: "fadeUp .3s ease" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <SectionLabel>Watchlist · {wl.length} symbols</SectionLabel>
-              <button onClick={() => setShowAdd(o => !o)} style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 14px", color: C.brand, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+              <div style={{ fontSize: 13, color: C.mute }}>{wl.length} symbols</div>
+              <button onClick={() => setShowAdd(o => !o)} style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8, padding: "7px 16px", color: C.brand, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
                 Add symbol
               </button>
             </div>
@@ -665,12 +823,15 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
               </Card>
             )}
             {wl.map(t => (
-              <div key={t.symbol} style={{ display: "flex", alignItems: "center", gap: 12, background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px", marginBottom: 8 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700 }}>{t.symbol}</div>
-                  <div style={{ fontSize: 12, color: C.mute, marginTop: 2 }}>{t.name} · {t.sector}</div>
+              <div key={t.symbol} style={{ display: "flex", alignItems: "center", gap: 12, background: C.card, borderRadius: 12, padding: "12px 16px", marginBottom: 8, boxShadow: "0 1px 3px rgba(15,39,71,0.06)" }}>
+                <div style={{ width: 40, height: 40, borderRadius: 10, background: C.brandSoft, color: C.brand, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 12 }}>
+                  {t.symbol.slice(0, 4)}
                 </div>
-                {prices[t.symbol] && <div style={{ fontSize: 13, fontWeight: 600, fontFamily: MONO }}>${prices[t.symbol].close.toFixed(2)}</div>}
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700 }}>{t.name}</div>
+                  <div style={{ fontSize: 12, color: C.mute, marginTop: 2 }}>{t.symbol} · {t.sector}</div>
+                </div>
+                {prices[t.symbol] && <div style={{ fontSize: 14, fontWeight: 700, fontFamily: MONO }}>${prices[t.symbol].close.toFixed(2)}</div>}
                 {!DEFAULT_WATCHLIST.find(d => d.symbol === t.symbol) && (
                   <button onClick={() => removeStock(t.symbol)} style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 6, padding: "4px 10px", color: C.down, fontSize: 12, cursor: "pointer" }}>Remove</button>
                 )}
@@ -679,10 +840,10 @@ Live prices: ${pctx}. Account: $${account}. Risk per trade: $${riskAmount} (${ri
           </div>
         )}
 
-        <div style={{ textAlign: "center", marginTop: 36, fontSize: 12, color: C.mute }}>
+        <div style={{ textAlign: "center", marginTop: 32, fontSize: 12, color: C.mute }}>
           Newsline · AI-generated analysis · Not financial advice
         </div>
-      </div>
+      </main>
     </div>
   );
 }

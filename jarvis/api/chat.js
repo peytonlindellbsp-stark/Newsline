@@ -36,7 +36,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ prices });
     }
 
-    // Claude API call
+    // Claude API call: model is set here so the front-end can't use a retired one
+    const payload = {
+      ...body,
+      model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
+      max_tokens: Math.min(body.max_tokens || 1000, 2000),
+    };
+
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -44,7 +50,7 @@ export default async function handler(req, res) {
         'x-api-key': process.env.ANTHROPIC_API_KEY,
         'anthropic-version': '2023-06-01',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
     });
 
     const data = await response.json();
